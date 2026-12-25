@@ -157,9 +157,9 @@ describe('slow motion', () => {
 describe('between two visits', () => {
   const lie = (m, away, now = m.now + away) => { const n = new Movement({ now }); n.recall(JSON.parse(JSON.stringify(m.keep())), away); return n; };
   const fresh = (now) => { const m = new Movement({ now }); m.recall({ turns: 0, setLag: 0, shows: { train: 36576, hands: 36576 } }); return m; };
-  const reads = (m, T) => expect(Math.abs(wrapDeg(((m.handTime - T) / 43200) * TAU))).toBeLessThan(1e-6); // half a day is a full turn
+  const reads = (m, T) => expect(Math.abs(wrapDeg(((m.handTime - T) / 86400) * TAU))).toBeLessThan(1e-3); // morning and evening are not the same
   it('a new watch stands at 10:09:36 at any time of day, until it is wound', () => {
-    for (const now of [0.3, 36576, 40000.7, 86399]) {
+    for (const now of [0.3, 20000, 36576, 40000.7, 60000, 80200, 86399]) {
       const m = fresh(now);
       run(m, 30);
       expect(m.running).toBe(false);
@@ -170,7 +170,7 @@ describe('between two visits', () => {
       run(m, 0.5);
       expect(m.running).toBe(true);
       run(m, 9);
-      expect(Math.abs(m.handError)).toBeLessThan(1e-3);
+      reads(m, m.now);
       expect(wrapDeg(m.pose().seconds - trainPose(m.now).seconds)).toBeCloseTo(0, 3);
     }
   });
@@ -209,6 +209,17 @@ describe('between two visits', () => {
     expect(Math.abs(m.handError)).toBeGreaterThan(60);
     m.pushCrown();
     run(m, 9);
-    expect(Math.abs(m.handError)).toBeLessThan(1e-3);
+    reads(m, m.now);
+  });
+  it('“Match this device” on a stopped watch leads to the right half of the day', () => {
+    const m = fresh(80000);
+    m.pullCrown();
+    run(m, 1);
+    m.matchClock();
+    run(m, 12);
+    m.pushCrown();
+    m.wind(2);
+    run(m, 9);
+    reads(m, m.now);
   });
 });

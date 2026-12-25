@@ -141,6 +141,8 @@ const scenarios = {
     await page.waitForTimeout(1900);
     await shot('f2-waking');
     await until('the right time', 'Math.abs(a.m.handError) < 0.01 && !a.m.catch', 9000);
+    const says = () => app('const d = new Date(), t = document.querySelector("#state .time").textContent.split(":").map(Number); return Math.abs(t[0] * 3600 + t[1] * 60 + t[2] - d.getHours() * 3600 - d.getMinutes() * 60 - d.getSeconds()) % 86399');
+    check('it says the time of the device, morning or evening', await says() <= 1, await page.textContent('#state .time'));
     check('it finds the time within 8 s', Date.now() - t0 < 8500, Date.now() - t0);
     check('the click gave it some hours', await app('return a.m.turns * 8 > 5 && a.m.turns * 8 < 7'), await app('return a.m.turns * 8'));
     const turns = await app('return a.m.turns');

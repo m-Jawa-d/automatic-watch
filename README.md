@@ -4,6 +4,8 @@ A mechanical watch in 3D that runs in the browser and keeps real time. It has 11
 parts, all modelled in code. You can wind it, swing it, take it apart, watch it being
 assembled and look inside while it runs.
 
+**[Try it in your browser: automatic-watch.vercel.app](https://automatic-watch.vercel.app/)**
+
 ![The watch seen from the front. The left half is a technical drawing, the right half is the finished steel watch.](public/preview.jpg)
 
 The mechanism is calculated, not recorded. The escapement is solved from the shapes of its
@@ -132,7 +134,8 @@ animation is calmer.
 The layout adapts to phones held upright or sideways. Phones can also move the rotor: tilt
 the phone and it falls to the lower side, shake it and it winds the spring.
 
-Browsers only share the motion sensor with https pages. To try it from your computer:
+Browsers only share the motion sensor with https pages. The
+[live site](https://automatic-watch.vercel.app/) is one. To try your own changes on a phone:
 
 1. Run `npm run phone` and make sure the phone is in the same network.
 2. Open the `https` address it prints. The page signs its own certificate, so the phone
@@ -274,7 +277,7 @@ npm run shots                 # all browser checks, about three minutes
 npm run shots -- crown parts  # only the named ones
 ```
 
-**Unit tests** cover 160 cases. Among other things they check that:
+**Unit tests** cover 161 cases. Among other things they check that:
 
 - gear ratios, directions and speeds are right against the clock
 - meshing teeth never overlap and stay within a hair of touching over a full pitch
@@ -323,8 +326,8 @@ The app stores three small things in the browser's local storage: the state of t
 hands, the picture quality that suited the device, and which hints were seen. It sends nothing
 anywhere. Fonts and code all come from the site itself.
 
-To see the first visit again, with a stopped watch and the hints, add `?new` to the address, for
-example `http://localhost:5173/?new`.
+To see the first visit again, with a stopped watch and the hints, add `?new` to the address:
+<https://automatic-watch.vercel.app/?new>.
 
 ## Known limits
 

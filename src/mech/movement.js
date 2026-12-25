@@ -19,7 +19,7 @@ const CLICK = TAU / 54;
 export const START_TURNS = 0.02;
 const smooth = (t) => t * t * t * (t * (6 * t - 15) + 10);
 const wrap = (v, n) => v - n * round(v / n);
-const since = (then, now) => (((now - then) % HALF_DAY) + HALF_DAY) % HALF_DAY;
+const since = (then, now) => (((now - then) % (2 * HALF_DAY)) + 2 * HALF_DAY) % (2 * HALF_DAY); // to the last time a clock said that
 const NONE = { x: 0, y: 0 };
 const clamp01 = (v) => min(1, max(0, v));
 
@@ -126,7 +126,7 @@ export class Movement {
   matchClock() {
     this.setLag = 0;
     this.handsMoved = false;
-    if (this.crownOut) this.pendingSet = wrap(this.lagH, HALF_DAY);
+    if (this.crownOut) this.pendingSet = this.lagH = wrap(this.lagH, HALF_DAY); // 12 hours look the same on the hands
     else this.catch = null;
   }
   /** Back in one piece, as if it had never been taken apart. */
@@ -209,8 +209,9 @@ export class Movement {
       const wholeMinutes = 60 * floor(this.lagT / 60 + 1e-7);
       const dT = this.lagT - wholeMinutes;
       const dH = wrap(this.lagH - this.setLag, HALF_DAY);
+      this.lagH = this.setLag + dH; // the hands cannot tell morning from evening, but the clock can
       if (dT < 1e-4 && abs(dH) < 1e-4) return;
-      this.catch = { t: 0, wait: 0.6, dur: min(6, 1.6 + dT / 14 + abs(dH) / 5400), T0: this.lagT, T1: wholeMinutes, H0: this.lagH, H1: this.lagH - dH };
+      this.catch = { t: 0, wait: 0.6, dur: min(6, 1.6 + dT / 14 + abs(dH) / 5400), T0: this.lagT, T1: wholeMinutes, H0: this.lagH, H1: this.setLag };
     }
     const c = this.catch;
     c.t += dt;
@@ -219,7 +220,7 @@ export class Movement {
     this.lagH = c.H0 + (c.H1 - c.H0) * k;
     if (k >= 1) {
       this.catch = null;
-      this.lagH = this.setLag + HALF_DAY * round((this.lagH - this.setLag) / HALF_DAY);
+      this.lagH = this.setLag;
     }
   }
 
