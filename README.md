@@ -31,16 +31,22 @@ phone shows a warning first. An iPhone also asks after you tap
 
 ## Use it
 
+Three short hints show the first steps. Each goes away once you have done it.
+
 * **Drag** to turn the watch, **scroll or pinch** to zoom.
 * **Move it quickly** and the rotor swings, as in a hand. Look at the back to see it. It
   also winds the watch a little, and can start an empty one.
 * **Click the crown** to wind. Its panel also lets you pull it out and set the hands.
 * **Watch** goes straight back to the finished watch, from anywhere.
 * **Parts** takes the watch apart and lays it out on the mat.
-* **Assemble** puts it together in the real order, then winds and starts it.
-* **Inspect** pulls it apart in the air. Slow it down, click a part, look at the
-  escapement, swing the rotor or let the spring run down. Press Inspect again to
-  go back.
+* **Assemble** puts it together in the real order, then winds and starts it. The marks on
+  the progress line are its seven stages. **Next stage** jumps to the next one.
+* **Inspect** pulls it apart in the air. Slow it down, look at the escapement, swing the
+  rotor, or unwind the spring, which stops the watch. The same button winds it up again.
+  Press Inspect again to go back.
+* **Click any part** in Parts, Inspect or a paused Assemble. A thin line joins it to its
+  label with teeth, speed, material, size and weight. The underlined names are the parts it
+  works with, so you can follow the power from the spring to the hands. Escape closes it.
 
 The picture runs at the rate of your display, also at 120 Hz and above. Safari on an iPhone
 limits every page to 60 unless you turn off *Prefer Page Rendering Updates near 60fps* in
@@ -57,6 +63,7 @@ has stopped, wind it and it goes back to the right time.
 * `src/parts/`: the parts.
 * `src/scene/`: finishes, light, mat.
 * `src/modes/`: mat layout, assembly sequence, exploded view.
+* `src/parts/facts.js`: what the labels say and which part works with which.
 * `src/app/`, `src/ui/`: camera, hand and phone motion, controls, page.
 
 [RESEARCH.md](RESEARCH.md) has the sources, [PLAN.md](PLAN.md) the numbers and why some changed.

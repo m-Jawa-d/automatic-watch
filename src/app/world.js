@@ -2,7 +2,7 @@
  * Everything in the 3D scene and its three arrangements: the finished watch
  * (optionally exploded), the parts on the mat, and any moment of the assembly.
  */
-import { Group, Mesh, Matrix4, Quaternion, Vector3, Vector2, Raycaster, BufferGeometry, BufferAttribute, ShaderMaterial, Color, AdditiveBlending } from 'three';
+import { Group, Mesh, Matrix4, Quaternion, Vector3, Vector2, Raycaster, BufferGeometry, BufferAttribute, ShaderMaterial, Color, AdditiveBlending, GreaterDepth } from 'three';
 import { createStudio } from '../scene/studio.js';
 import { Materials, PATTERNED } from '../scene/materials.js';
 import { Rig } from '../scene/rig.js';
@@ -13,11 +13,15 @@ import { Assembly } from '../modes/assembly.js';
 import { explodeOffset, DEPTH } from '../modes/explode.js';
 import { Movement } from '../mech/movement.js';
 import { PARTS, PART } from '../parts/index.js';
+import { weigh } from '../core/weigh.js';
+import { densityOf } from '../parts/facts.js';
 import { makeLabels, measurer } from './labels.js';
 
 const NO_SHADOW = new Set(['crystal', 'ink', 'lume', 'engraving', 'slotFloor', 'ruby', 'gasket', 'mainspring']);
 /** Fully enclosed in the finished watch, so not worth drawing there. */
 const ENCLOSED = ['mainspring', 'casebackGasket', 'crownGasket'];
+/** Slow or wide swinging parts: a line to them follows the spot that was clicked. */
+const FOLLOWED = /^(rotor|hourHand|minuteHand|secondsHand)$/;
 const FLAT = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -Math.PI / 2);
 const ONE = new Vector3(1, 1, 1);
 const smooth = (t) => t * t * (3 - 2 * t);
@@ -148,7 +152,7 @@ export class World {
   }
 
   // --- Picking and highlight ----------------------------------------------------
-  /** The part under a screen point, or null. */
+  /** What lies under a screen point: { def, point }, or null. */
   pick(x, y, only) {
     const r = this.studio.renderer.domElement.getBoundingClientRect();
     ray.setFromCamera(new Vector2(((x - r.left) / r.width) * 2 - 1, 1 - ((y - r.top) / r.height) * 2), this.studio.camera);
@@ -161,8 +165,9 @@ export class World {
       const clear = o.userData.finish === 'crystal';
       while (o && !o.userData.part) o = o.parent;
       if (!o) continue;
-      if (!clear) return PART[o.userData.part];
-      glass ??= PART[o.userData.part];
+      const hit = { def: PART[o.userData.part], point: h.point };
+      if (!clear) return hit;
+      glass ??= hit;
     }
     return glass;
   }
@@ -175,12 +180,14 @@ export class World {
     const add = [];
     this.rig.parts.get(id).node.traverse((o) => o.isMesh && add.push(o));
     for (const o of add) {
-      const g = new Mesh(o.geometry, glow);
-      g.userData.glow = true;
-      g.frustumCulled = false;
-      g.renderOrder = 5;
-      o.parent.add(g);
-      this.glows.push(g);
+      for (const material of [glow, behind]) {
+        const g = new Mesh(o.geometry, material);
+        g.userData.glow = true;
+        g.frustumCulled = false;
+        g.renderOrder = 5;
+        o.parent.add(g);
+        this.glows.push(g);
+      }
     }
   }
   /** Centre of a part in world coordinates. */
@@ -189,6 +196,52 @@ export class World {
     this.rig.root.updateMatrixWorld();
     if (!r) return out.setFromMatrixPosition(p.node.matrixWorld);
     return r.box.getCenter(out).applyQuaternion(Q.copy(r.q).invert()).applyMatrix4(p.node.matrixWorld);
+  }
+
+  /** Half the size of a part, in mm. */
+  reachOf(id) {
+    const { w, h } = this.sizes.get(id);
+    return Math.min(w, h) / 2;
+  }
+  /** Size and weight of a part, for its label. */
+  about(id) {
+    this.known ??= new Map();
+    if (!this.known.has(id)) {
+      const { body, kids } = this.rig.parts.get(id), solids = [body, ...kids.map((k) => k.g)].flatMap((g) => g.children.filter((o) => o.isMesh && !o.userData.glow));
+      this.known.set(id, { size: this.rest.get(id).box.getSize(new Vector3()), mass: weigh(solids, densityOf(id)).mass });
+    }
+    return this.known.get(id);
+  }
+  /**
+   * A spot on a part that stays on it wherever the part goes. Read it with at().
+   * @param point a point on the part, or nothing for the spot nearest to its middle
+   */
+  grip(id, point) {
+    const { node, body } = this.rig.parts.get(id), frame = FOLLOWED.test(id) ? body : node;
+    if (point) {
+      this.rig.root.updateMatrixWorld();
+      return { frame, spot: frame.worldToLocal(point.clone()) };
+    }
+    this.grips ??= new Map();
+    if (!this.grips.has(id)) {
+      this.rig.root.updateMatrixWorld();
+      // Many parts are hollow in the middle, so look for the nearest place where there is metal.
+      const mid = this.centreOf(id), v = new Vector3(), best = new Vector3();
+      let least = Infinity;
+      node.traverse((o) => {
+        const p = o.isMesh && !o.userData.glow && o.geometry.attributes.position;
+        for (let i = 0; p && i < p.count; i++) {
+          const d = v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld).distanceToSquared(mid);
+          if (d < least) { least = d; best.copy(v); }
+        }
+      });
+      this.grips.set(id, { frame, spot: frame.worldToLocal(best) });
+    }
+    return this.grips.get(id);
+  }
+  /** World position of a grip. */
+  at({ frame, spot }, out = new Vector3()) {
+    return out.copy(spot).applyMatrix4(frame.matrixWorld);
   }
 
   render() {
@@ -232,4 +285,7 @@ const glow = new ShaderMaterial({
   vertexShader: 'varying vec3 n, e; void main(){ vec4 p = modelViewMatrix * vec4(position, 1.0); n = normalMatrix * normal; e = -p.xyz; gl_Position = projectionMatrix * p; }',
   fragmentShader: 'varying vec3 n, e; uniform vec3 c; uniform float k; void main(){ float f = 1.0 - abs(dot(normalize(n), normalize(e))); gl_FragColor = vec4(c * (0.16 + 0.85 * f * f) * k, 1.0); }',
 });
-export { glow };
+/** The same light, faint, where other parts stand in front of it. */
+const behind = glow.clone();
+behind.depthFunc = GreaterDepth;
+behind.uniforms.k.value = 0.7;

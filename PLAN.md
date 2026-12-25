@@ -185,6 +185,16 @@ motion as lifting the movement into it from the back.
   pace is measured while loading and kept up to date. If pictures come late, shadows are
   redrawn less often and the resolution drops, on fast displays never below 1.3 as long as
   56 pictures a second are reached. All motion is counted in seconds, not in pictures.
+* **One thin line** (`src/app/callouts.js`, `src/ui/leader.js`), as on a technical drawing,
+  joins every text to the real thing: the label of a part, the crown panel, the part being
+  fitted and the hints. The label looks for a free place once and then stays there while the
+  line follows the part, so one can click from neighbour to neighbour. On small screens it
+  takes the place of the panel, and a part it would cover slides into view.
+* **Facts are derived, not typed in** (`src/parts/facts.js`). Teeth and speeds come from
+  `spec.js`, size from the mesh, weight from its volume times the usual density of the
+  material. Connections are one list that is read from both ends.
+* Gold marks two things on the page: the current mode and the main action of a panel. Ruby
+  marks the one button that stops the watch.
 
 ## 6. Stages
 
@@ -204,4 +214,6 @@ After each: automated tests, screenshots, fixes, commit.
   through the exploded view. A control case with a wrong path must be caught.
 * Every flat face is covered exactly once by its triangles.
 * The mat: no parts or labels overlap, on wide and narrow screens.
+* Labels: speeds against the moving mechanism, linked parts must really touch, and each of
+  the 116 labels is opened in the browser and must be free, on the screen and tied to its part.
 * In a real browser with real clicks: `npm run shots`.

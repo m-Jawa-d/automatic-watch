@@ -27,7 +27,7 @@ async function preview() {
   await page.addInitScript(() => addEventListener('DOMContentLoaded', () => { document.getElementById('load').remove = () => {}; }));
   await page.goto(server.resolvedUrls.local[0]);
   await page.waitForFunction(() => window.__app, null, { timeout: 60000 });
-  await page.addStyleTag({ content: `#state, #reserve, #modes, #panel, #load :is(.arm, .size) { display: none !important; }
+  await page.addStyleTag({ content: `#state, #reserve, #modes, #panel, #tip, #leader, #load :is(.arm, .size) { display: none !important; }
     #load.done :is(.paper, canvas) { opacity: 1 !important; transition: none !important; } #load { clip-path: inset(0 50% 0 0); }
     body::after { content: ""; position: fixed; z-index: 6; left: calc(50% - 1px); top: 0; bottom: 0; width: 2px; background: linear-gradient(transparent, #ffecc4 12% 88%, transparent); }` });
   await page.evaluate(() => { const { cam, view } = window.__app; cam.jump({ ...view.watch(), az: 0, el: 0 }); cam.go = () => Promise.resolve(); });

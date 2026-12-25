@@ -8,11 +8,13 @@ import { isNarrow, isSmall, watchSize, lift } from './framing.js';
 import { Hand } from './hand.js';
 import { Phone } from './phone.js';
 import { createClock, loadState, saveState } from './clock.js';
-import { UI, spanText } from '../ui/ui.js';
+import { UI, spanText, clockText } from '../ui/ui.js';
+import { Callouts } from './callouts.js';
+import { Hints } from './hints.js';
 import { Movement, FULL_TURNS } from '../mech/movement.js';
 import { POWER, TAU } from '../spec.js';
 import { DEPTH } from '../modes/explode.js';
-import { PART } from '../parts/index.js';
+import { PARTS } from '../parts/index.js';
 
 const { min, max, abs, sin, cos, PI } = Math;
 const CROWN_IDS = ['crown', 'stem'];
@@ -54,9 +56,9 @@ export async function start(sketch) {
   const { studio } = world;
   const cam = new CameraRig(studio.camera, canvas, { reduced });
   const quality = new Quality({ lite, pace: paceOf(sketch.times) });
-  const hand = new Hand(), sensor = new Phone();
+  const hand = new Hand(), sensor = new Phone(), hints = new Hints();
 
-  let mode = 'watch', ticket = 0, playing = false, pace = 1, chosen = null, crownPanel = false, opened = false, keptTurns = m.turns;
+  let mode = 'watch', ticket = 0, playing = false, pace = 1, chosen = null, crownPanel = false, opened = false, keptTurns = m.turns, looking = null, skipping = null; // skipping: on the way to another stage { to, on }, on = plays on there
   const live = { pack: null }; // running tweens of the scene state
 
   // --- Views -----------------------------------------------------------------------
@@ -69,7 +71,7 @@ export async function start(sketch) {
       if (!narrow()) return { x: 0, y: 0, z: 3, az: 0, el, dist: cam.fit(L.width, L.height, 0.97, 0.84) * 1.02 };
       const dist = cam.fit(L.width, 1, 0.98) * 1.04;
       const seen = (dist * 2 * Math.tan((studio.camera.fov * PI) / 360)) / sin((el * PI) / 180);
-      return { x: 0, y: 0, z: -L.height / 2 + seen * 0.42, az: 0, el, dist };
+      return { x: 0, y: 0, z: -L.height / 2 + seen * 0.435, az: 0, el, dist };
     },
     bench: () => {
       const L = world.layout, A = world.assembly;
@@ -97,6 +99,7 @@ export async function start(sketch) {
     studio.renderer.setSize(w, h, false);
     cam.resize(w, h);
     world.arrange(narrow() ? { aspect: 1, text: 2.7, maxWidth: 124 } : { aspect: (w / h) * 0.97, text: 2.3 });
+    ui.stages(world.assembly.stages.slice(1).map((q) => q.t / world.assembly.end));
     panelChanged();
     if (!first) {
       if (world.bench > 0.5) tableMode();
@@ -105,12 +108,13 @@ export async function start(sketch) {
   }
   /** Keep the watch in the middle of the space the panel leaves free. */
   function panelChanged() {
+    callouts?.moved();
     const open = !ui.panel.hidden && mode !== 'parts', r = ui.panel.getBoundingClientRect(), { w, h } = size();
     cam.free = { w: open && !small() ? 1 - (r.width + 20) / w : 1, h: 1 };
     if (small()) {
       // Free band between the readouts at the top and the panel.
-      const top = Math.max(ui.state.getBoundingClientRect().bottom, ui.reserve.getBoundingClientRect().bottom) + 6, low = open ? r.top - 8 : h - 84;
-      cam.free = { w: 1, h: open ? max(0.3, (low - top) / h) : 1 };
+      const top = max(ui.state.getBoundingClientRect().bottom, getComputedStyle(ui.reserve).visibility === 'hidden' ? 0 : ui.reserve.getBoundingClientRect().bottom) + 6, low = open ? r.top - 8 : h - 84;
+      cam.free = { w: 1, h: open ? max(0.2, (low - top) / h) : 1 };
       cam.inset = { x: 0, y: open ? 1 - (top + low) / h : lift(w, h) };
     } else cam.inset = { x: open ? (r.width + 32) / w : 0, y: lift(w, h) };
   }
@@ -199,6 +203,7 @@ export async function start(sketch) {
     live.pack?.kill();
     choose(null);
     playing = false;
+    skipping = null;
     crownPanel = false;
     if (mode === 'inspect') m.rate = 1;
     mode = next;
@@ -232,6 +237,7 @@ export async function start(sketch) {
       playing = true;
     }
     if (next === 'inspect') {
+      m.pushCrown();
       if (!(await toWatch(t))) return;
       world.pieces = true;
       objectMode();
@@ -240,8 +246,14 @@ export async function start(sketch) {
       explodeTo(1);
     }
   }
+  /** Which of the three set views is lit. Turning the watch by hand puts it out. */
+  function look(k) {
+    looking = k;
+    ui.choose('inspect', 'look', k);
+  }
   function explodeTo(e, dur = 2.4) {
     world.lean = narrow() ? 1 : 0;
+    look(null);
     openUp(false);
     cam.go(e > 0 ? view.apart(e) : view.watch(), dur);
     return tween({ explode: e }, dur);
@@ -250,6 +262,7 @@ export async function start(sketch) {
     if (opened === on) return;
     opened = on;
     for (const p of world.rig.parts.values()) if (COVERING(p.def)) p.node.visible = !on;
+    if (!on && looking === 'beat') look(null);
   }
   function setRate(r) {
     m.rate = r;
@@ -265,42 +278,52 @@ export async function start(sketch) {
   }
 
   // --- What the panel shows -------------------------------------------------------------
+  const crownOpen = () => crownPanel && world.bench === 0 && mode === 'watch';
   function refresh() {
-    const s = [];
-    if (chosen) s.push('part');
-    if (crownPanel && world.bench === 0) s.push(m.crownOut ? 'crownOut' : 'crownIn');
-    if (mode === 'assemble') s.push('assemble');
-    if (mode === 'inspect') s.push('inspect');
-    if (mode === 'parts' && !chosen) { ui.hint(phone ? 'Tap a part to see its name and job. Drag to move over the mat, pinch to zoom.' : 'Click a part to see its name and job. Drag to move over the mat, scroll to zoom.'); s.push('hint'); }
-    ui.show(...s);
+    ui.show(...(crownOpen() ? [m.crownOut ? 'crownOut' : 'crownIn'] : mode === 'assemble' ? ['assemble'] : mode === 'inspect' ? ['inspect'] : []));
   }
-  function choose(id) {
+  /** Light a part up and show its label. @param point where it was clicked, if it was */
+  function choose(id, point) {
+    if (id === chosen && !id) return;
     chosen = id;
     world.highlight(id);
-    if (id) ui.part(id);
-    refresh();
+    callouts.choose(id, point);
   }
 
   const ui = new UI({
     mode: go,
     panelChanged: () => panelChanged(),
+    part: (id) => choose(id),
     closePart: () => choose(null),
+    closeTips: () => hints.skip(),
     closeCrown: () => { crownPanel = false; refresh(); },
-    wind: (n) => m.wind(+n),
+    wind: (n) => { m.wind(+n); hints.did('wind'); },
     pull: () => { m.pullCrown(); refresh(); },
     push: () => { m.pushCrown(); refresh(); },
     set: (s) => m.setHands(+s),
     match: () => m.matchClock(),
     playPause: () => {
+      if (skipping) { live.pack?.kill(); ticket++; playing = skipping.on; skipping = null; }
       playing = !playing;
-      if (playing) cam.released = false;
+      if (playing) { cam.released = false; choose(null); }
     },
-    skip: () => { playing = false; const t = ++ticket; tween({ t: world.assembly.end }, 3, 'power1.inOut').then(() => { if (!stale(t)) finish(); }); },
+    skip: async () => {
+      const A = world.assembly, from = skipping?.to ?? world.t, next = A.stages.find((q) => q.t > from + 0.05), to = next?.t ?? A.end, on = playing || !!skipping?.on, t = ++ticket;
+      choose(null);
+      skipping = { to, on };
+      playing = false;
+      await tween({ t: to }, 0.5 + 0.035 * (to - world.t), 'power1.inOut');
+      if (stale(t)) return;
+      skipping = null;
+      if (!next) finish();
+      else playing = on;
+    },
     pace: (p) => { pace = +p; ui.choose('assemble', 'pace', p); },
-    scrub: (v) => { playing = false; live.pack?.kill(); ticket++; world.t = v * world.assembly.end * 0.9999; },
+    scrub: (v) => { playing = false; skipping = null; choose(null); live.pack?.kill(); ticket++; world.t = v * world.assembly.end * 0.9999; },
     explode: (v) => {
       live.pack?.kill();
       openUp(false);
+      look(null);
       world.lean = narrow() ? 1 : 0;
       if (world.explode === 0 && v > 0) cam.go(view.apart(), 1.2);
       world.explode = v;
@@ -310,22 +333,28 @@ export async function start(sketch) {
       const t = ++ticket;
       choose(null);
       cam.go(view[k](), 1.8);
+      if (k !== 'beat') openUp(false);
+      look(k);
       if (!(await together(t))) return;
-      if (k === 'beat') { openUp(true); setRate(0.02); }
+      if (k === 'beat') { openUp(true); setRate(0.02); look(k); }
     },
     swing: () => { m.rotorSpeed += (Math.random() < 0.5 ? -1 : 1) * 34; }, // enough to go over the top
     motion: async () => { ui.askMotion(false); await sensor.ask(); panelChanged(); },
     letDown: () => { m.letDown(); },
+    windUp: () => { m.wind(14); },
   });
+  const callouts = new Callouts({ world, cam, ui, docked: () => small() || innerHeight <= 520 });
+  cam.controls.addEventListener('start', () => { if (looking && looking !== 'beat') look(null); });
 
   // --- Pointer: a click that is not a drag ------------------------------------------------
   let down = null;
   const crownAt = new Vector3(), edge = new Vector3();
   const crownClickable = () => world.bench === 0 && world.explode === 0;
+  const crownSpot = () => crownAt.set(22.2 + m.stemPull * 0.75, 0, -2.25);
   const overCrown = (x, y) => {
     if (!crownClickable()) return false;
     const { w, h } = size();
-    const p = crownAt.set(22.2 + m.stemPull * 0.75, 0, -2.25).project(studio.camera), q = edge.set(22.2, 3.4, -2.25).project(studio.camera);
+    const p = crownSpot().project(studio.camera), q = edge.set(22.2, 3.4, -2.25).project(studio.camera);
     const px = ((p.x + 1) / 2) * w, py = ((1 - p.y) / 2) * h, r = max(phone ? 26 : 12, abs(q.y - p.y) * h * 0.55);
     return Math.hypot(x - px, y - py) < r;
   };
@@ -339,11 +368,15 @@ export async function start(sketch) {
     if (overCrown(x, y)) {
       if (m.crownOut) m.pushCrown();
       else m.wind(2);
+      hints.did('wind');
+      if (mode === 'inspect') return choose('crown');
       crownPanel = true;
-      if (mode === 'inspect') choose('crown');
       return refresh();
     }
-    if (mode === 'inspect' || (mode === 'parts' && world.onMat) || (mode === 'assemble' && !playing)) choose(world.pick(x, y)?.id ?? null);
+    if (mode === 'inspect' || (mode === 'parts' && world.onMat) || (mode === 'assemble' && !playing)) {
+      const hit = world.pick(x, y);
+      choose(hit?.def.id ?? null, hit?.point);
+    }
   }
   addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (chosen) choose(null); else if (crownPanel) { crownPanel = false; refresh(); } } });
   addEventListener('resize', () => resize());
@@ -351,16 +384,46 @@ export async function start(sketch) {
   addEventListener('pagehide', () => { if (m.enabled) saveState(m); });
 
   // --- Every frame --------------------------------------------------------------------------
+  /** Top left: the time and what the watch is doing, or what can be done with the parts. */
+  function readout() {
+    if (mode === 'parts') return { title: `${PARTS.length} parts`, note: phone ? 'Tap one to see what it does. Drag to move, pinch to zoom.' : 'Click one to see what it does. Drag to move, scroll to zoom.' };
+    return m.enabled ? { title: clockText(m.handTime), note: note() } : {}; // the panel says how far the assembly is
+  }
   function note() {
-    if (!m.enabled) return mode === 'parts' ? 'Taken apart' : 'Being put together';
     if (m.crownOut) return abs(m.pendingSet) > 0 ? 'Setting the hands' : 'Crown out: ready to set';
     if (m.pendingWind > 0 && m.reserve < 1) return 'Winding';
-    if (!m.running) return m.turns > 0.02 ? 'Starting' : 'Stopped: the mainspring has run down. Click the crown or swing the watch to wind it.';
-    if (opened) return m.rate < 1 ? `Bridges hidden. Slow motion, ${m.rate === 0.1 ? '1/10' : '1/50'}` : 'Bridges hidden';
-    if (m.rate < 1) return `Slow motion, ${m.rate === 0.1 ? '1/10' : '1/50'} of real speed`;
+    if (!m.running) return m.turns > 0.02 ? 'Starting' : 'Stopped. Wind the crown or swing the watch.';
+    if (opened) return m.rate < 1 ? `Bridges off, ${m.rate === 0.1 ? '1/10' : '1/50'} speed` : 'Bridges off';
+    if (m.rate < 1) return `Slow motion, ${m.rate === 0.1 ? '1/10' : '1/50'}`;
     if (m.catch) return 'Catching up with this device';
     if (abs(m.handError) > 30) return `Set ${spanText(abs(m.handError))} ${m.handError > 0 ? 'ahead of' : 'behind'} this device`;
-    return 'Running on the time of this device';
+    return 'Running on device time';
+  }
+  // --- Lines from parts to their texts, and the hints of the first visit --------------------
+  const spot = new Vector3(), facing = new Vector3();
+  const HINT = {
+    wind: { text: `${phone ? 'Tap' : 'Click'} the crown to wind the spring.`, at: () => crownSpot().applyMatrix4(world.rig.root.matrixWorld) },
+    turn: { text: 'Drag to turn the watch over. Its back is glass.', at: () => spot.set(-12.6, -20.4, 1).applyMatrix4(world.rig.root.matrixWorld) },
+    swing: { text: 'Give it a flick. The rotor swings and winds the spring.', at: () => spot.set(0, -12.4, -7).applyMatrix4(world.rig.parts.get('rotor').body.matrixWorld) },
+  };
+  /** How squarely we look at the back: 1 = straight. */
+  const seesBack = () => -facing.copy(studio.camera.position).sub(cam.controls.target).normalize().dot(spot.set(0, 0, 1).transformDirection(world.rig.root.matrixWorld));
+  function talk(dt) {
+    const whole = m.enabled && world.bench === 0 && !world.onMat, back = whole ? seesBack() : 0;
+    if (back > 0.5 && !cam.tween) hints.did('turn');
+    if (whole && hints.last === 'swing' && abs(m.rotorSpeed) > 8) hints.did('swing');
+    const free = whole && mode === 'watch' && !crownPanel && !cam.tween && !document.getElementById('load');
+    const name = hints.update(dt, free, { wind: back < 0.2, turn: back < 0.3, swing: back > 0.35 });
+    callouts.hint(name && { key: name, text: HINT[name].text, at: HINT[name].at() });
+    const j = mode === 'assemble' && world.onMat && !chosen && !live.pack?.isActive() ? fitting() : null;
+    callouts.update(dt, { crown: crownOpen() ? crownSpot().applyMatrix4(world.rig.root.matrixWorld) : null, part: j?.id });
+  }
+  /** The part on its way, or null while the movement is turned over. */
+  function fitting() {
+    const A = world.assembly, t = world.t;
+    if (A.flips.some((f) => t > f.t0 && t < f.t1)) return null;
+    // Named once it is well off the mat; until then the one before is still being seated.
+    return A.journeys.findLast((q) => t >= q.t0 + 0.3 * (q.t1 - q.t0)) ?? A.journeys[0];
   }
   let lastSave = 0, last = performance.now(), frozen = false;
   function step(now) {
@@ -375,13 +438,20 @@ export async function start(sketch) {
     m.feel(hand.update(studio.camera, world.rig.root.matrix, real, { quiet: cam.jumped || !m.enabled || (reduced && !!cam.tween), felt: sensor.felt }));
     cam.jumped = false;
     if (mode === 'assemble') {
-      const A = world.assembly, j = A.moving(world.t).at(-1) ?? A.journeys.findLast((q) => q.t0 <= world.t);
-      const turning = A.flips.some((f) => world.t > f.t0 && world.t < f.t1);
-      ui.step(A.stage(world.t).title, turning ? null : j?.def ?? A.journeys[0].def, playing);
+      const A = world.assembly, at = A.stage(world.t), def = fitting()?.def;
+      // Rows of equal parts go in so fast that their common name reads better.
+      ui.step({
+        stage: at.title, number: A.stages.indexOf(at) + 1, of: A.stages.length, playing: playing || !!skipping?.on,
+        name: def ? def.set ?? def.name : 'Turning the movement over', info: def ? def.info : 'The holder keeps the movement safe while the other side is worked on.',
+      });
       ui.slider('assemble', world.t / A.end, `${Math.round((world.t / A.end) * 100)} %`);
     }
-    if (mode === 'inspect') ui.slider('inspect', world.explode, `${Math.round(world.explode * 100)} %`);
-    ui.readout({ handTime: m.handTime, note: note(), turns: m.turns, reserve: m.reserve, hours: POWER.hours, whole: m.enabled });
+    if (mode === 'inspect') {
+      ui.slider('inspect', world.explode, `${Math.round(world.explode * 100)} %`);
+      ui.stopped(m.enabled && m.turns === 0 && !m.pendingWind);
+    }
+    ui.readout({ ...readout(), turns: m.turns, reserve: m.reserve, hours: POWER.hours, whole: m.enabled });
+    talk(dt);
     if (now - lastSave > 20000 && m.enabled) { lastSave = now; saveState(m); }
     if (!busy) quality.reset();
     else if (quality.tick(real)) setRatio(quality.ratio);
@@ -436,6 +506,7 @@ export async function start(sketch) {
   cam.jump({ ...view.watch(), az: 0, el: 0 });
   ui.mode(mode);
   ui.choose('inspect', 'rate', 1);
+  ui.choose('assemble', 'pace', pace);
   refresh();
   await breathe();
   world.place();
@@ -453,7 +524,7 @@ export async function start(sketch) {
 
   // Hooks for the screenshot and check tools.
   window.__app = {
-    world, cam, m, hand, sensor, quality, studio, ui, go, view, step, explodeTo, FULL_TURNS, TAU,
+    callouts, hints, choose, world, cam, m, hand, sensor, quality, studio, ui, go, view, step, explodeTo, FULL_TURNS, TAU,
     freeze: (v) => { frozen = v; last = performance.now(); },
     draw, state: () => ({ mode, playing, t: world.t, bench: world.bench, onMat: world.onMat, explode: world.explode, chosen }),
     info: () => ({ ...studio.renderer.info.render, ms: quality.ms, ratio: quality.ratio, hz: quality.hz, shadowEvery: quality.shadowEvery }),

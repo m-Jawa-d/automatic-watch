@@ -28,12 +28,25 @@ const LAYOUT = `
       b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], y);
     }
   });
-  const box = Object.fromEntries(['state', 'reserve', 'panel', 'modes'].map((k) => [k, document.getElementById(k).getBoundingClientRect()]));
+  const none = new DOMRect(), box = Object.fromEntries(['state', 'reserve', 'panel', 'note', 'tip', 'modes'].map((k) => {
+    const n = document.getElementById(k), s = getComputedStyle(n);
+    return [k, s.visibility === 'hidden' || n.classList.contains('off') ? none : n.getBoundingClientRect()];
+  }));
   const cut = (p, q) => p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom;
   const names = Object.keys(box), over = [];
   names.forEach((m, i) => names.slice(i + 1).forEach((n) => cut(box[m], box[n]) && over.push(m + '/' + n)));
   const parts = { left: b[0], top: b[1], right: b[2], bottom: b[3] };
+  for (const [k, r] of Object.entries(box)) if (r.width && (r.left < 0 || r.top < 0 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5)) over.push(k + ' off the screen');
   return { over, hidden: cut(parts, box.panel) || cut(parts, box.modes), out: b[0] < 0 || b[1] < 0 || b[2] > innerWidth || b[3] > innerHeight, b };`;
+
+/** Runs in the page: the line of the open label. Does it start on its part and end at its text? */
+const LINE = `
+  const at = a.world.at(a.callouts.grip, a.studio.camera.position.clone()).project(a.studio.camera), x = (at.x + 1) / 2 * innerWidth, y = (1 - at.y) / 2 * innerHeight;
+  const svg = document.getElementById('leader'), r = document.getElementById('note').getBoundingClientRect(), d = svg.querySelector('.over').getAttribute('d').match(/-?[\\d.]+/g).map(Number);
+  const [ex, ey] = d.slice(-2), edge = Math.min(Math.abs(ex - r.left), Math.abs(ex - r.right), Math.abs(ey - r.top), Math.abs(ey - r.bottom));
+  const on = ex > r.left - 2 && ex < r.right + 2 && ey > r.top - 2 && ey < r.bottom + 2, seen = x > 0 && y > 0 && x < innerWidth && y < innerHeight;
+  const under = !(x < r.left || x > r.right || y < r.top || y > r.bottom);
+  return { ok: svg.style.visibility === 'visible' && Math.hypot(d[0] - x, d[1] - y) < 9 && edge < 2 && on && seen && !under, d, x, y, seen, under };`;
 
 const scenarios = {
   /** The drawing on the loading screen, and how it turns into the watch. */
@@ -75,9 +88,115 @@ const scenarios = {
     await press('Inspect');
     await until('pulled apart', 'a.world.explode === 1');
     await look('the inspection');
+    for (const [width, height] of [[320, 568], [360, 640], [667, 375], [1024, 768]]) {
+      await page.setViewportSize({ width, height });
+      await page.waitForTimeout(900);
+      const L = await app(LAYOUT);
+      check(`nothing hides the pulled apart watch at ${width} × ${height}`, !L.hidden && !L.out, L.b);
+    }
     await press('Assemble');
     await until('assembly runs', 'a.state().playing');
     await look('the assembly');
+    await app('document.querySelector(\'[data-do="playPause"]\').click(); a.choose("palletFork")');
+    await look('a label during the assembly');
+    await press('Inspect');
+    await until('pulled apart', 'a.world.explode === 1', 20000);
+    await app('a.choose("fourthWheel")');
+    await look('a label in the inspection');
+  },
+  /** The three hints of the first visit. */
+  async hints({ page, shot, app, check, until }) {
+    const tip = () => page.evaluate(() => { const t = document.getElementById('tip'); return t.hidden ? null : t.firstElementChild.textContent; });
+    const drag = async (dx, steps) => { await page.mouse.move(720 - dx / 2, 420); await page.mouse.down(); await page.mouse.move(720 + dx / 2, 420, { steps }); await page.mouse.up(); };
+    const clear = async (what) => {
+      await page.waitForTimeout(500);
+      const { over, b } = await app(LAYOUT), t = await page.evaluate(() => { const r = document.getElementById('tip').getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; });
+      check(`${what} covers no box`, !over.length, over);
+      check(`${what} stands beside the watch`, t[0] > b[2] - 45 || t[2] < b[0] + 90 || t[1] > b[3] - 90 || t[3] < b[1] + 90, [t, b].join(' / '));
+      check(`${what} has its line`, await app("return document.getElementById('leader').style.visibility === 'visible'"));
+    };
+    await until('the first hint', '!document.getElementById("tip").hidden');
+    check('the first hint is about the crown', /crown/.test(await tip()), await tip());
+    await clear('the first hint');
+    await shot('h1-hint');
+    const at = await app('const p = a.studio.camera.position.clone().set(22.4, 0, -2.25).project(a.studio.camera); return [(p.x+1)/2*innerWidth, (1-p.y)/2*innerHeight]');
+    await page.mouse.click(...at);
+    await until('the hint makes way for the panel', 'document.getElementById("tip").hidden && !document.getElementById("panel").hidden');
+    await page.waitForTimeout(600);
+    await shot('h2-crown');
+    await page.click('#panel .close');
+    await until('the second hint', '!document.getElementById("tip").hidden');
+    check('the second hint is about the back', /back/.test(await tip()), await tip());
+    await clear('the second hint');
+    await drag(600, 30); // half a turn
+    await until('the third hint', '!document.getElementById("tip").hidden && /rotor/.test(document.getElementById("tip").textContent)');
+    await clear('the third hint');
+    await shot('h3-rotor');
+    for (let i = 0; i < 6 && await tip(); i++) { await drag(i % 2 ? -420 : 420, 5); await page.waitForTimeout(350); }
+    await until('all hints are gone', 'document.getElementById("tip").hidden');
+    check('all three count as done', await app('return a.hints.done.size') === 3);
+    await page.reload();
+    await page.waitForFunction(() => window.__app, null, { timeout: 60000 });
+    await page.waitForTimeout(5000);
+    check('they do not come back', !(await tip()));
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    await page.waitForFunction(() => window.__app, null, { timeout: 60000 });
+    await until('the first hint again', '!document.getElementById("tip").hidden');
+    await page.click('#tip .close');
+    await page.waitForTimeout(2500);
+    check('one click puts all of them away', !(await tip()) && await app('return a.hints.done.size') === 3);
+  },
+  /** Labels: every part has one, joined to it by a line, and one can walk from part to part. */
+  async labels({ page, shot, app, check, press, until }) {
+    await page.waitForTimeout(1200);
+    const every = async (where) => {
+      const bad = await app(`const out = []; for (const id of a.world.rig.parts.keys()) {
+        a.choose(id);
+        for (let i = 0; i < 90 && a.cam.tween; i++) await new Promise(requestAnimationFrame);
+        await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame);
+        const l = await (async () => { ${LINE} })(), o = (() => { const q = (n) => document.getElementById(n).getBoundingClientRect(), r = q('note'); return ['state', 'reserve', 'panel', 'modes'].filter((k) => { const b = q(k); return !document.getElementById(k).classList.contains('off') && b.left < r.right && r.left < b.right && b.top < r.bottom && r.top < b.bottom; }); })();
+        if (!l.ok || o.length) out.push(id + (o.length ? ' on ' + o : ' line ' + JSON.stringify(l)));
+      } a.choose(null); return out;`);
+      check(`every label ${where} is free and tied to its part`, !bad.length, bad.slice(0, 6).join(' | '));
+    };
+    await press('Inspect');
+    await until('pulled apart', 'a.world.explode === 1 && !a.cam.tween');
+    const spots = () => page.evaluate(() => [...document.querySelectorAll('#panel button, #panel input')].map((n) => { const r = n.getBoundingClientRect(); return [r.left, r.top, r.width].map(Math.round); }).join());
+    const before = await spots();
+    await app('a.choose("escapeWheel")');
+    await page.waitForTimeout(700);
+    await shot('l1-label');
+    check('a label moves none of the controls', (await spots()) === before);
+    // From the escape wheel back to the spring, by clicking neighbours.
+    const box = () => page.evaluate(() => { const r = document.getElementById('note').getBoundingClientRect(); return [r.left, r.top].map(Math.round).join(); });
+    const from = await box(), path = [];
+    for (const name of ['Fourth wheel', 'Third wheel', 'Center wheel', 'Barrel', 'Mainspring']) {
+      await page.click(`#note .links button:text-is("${name}")`, { timeout: 4000 });
+      await page.waitForTimeout(250);
+      path.push(await page.textContent('#note h2'));
+    }
+    check('neighbours lead from the escapement to the spring', path.join() === 'Fourth wheel and pinion,Third wheel and pinion,Center wheel and pinion,Barrel,Mainspring', path);
+    check('the label stays in its place meanwhile', from.split(',')[0] === (await box()).split(',')[0], [from, await box()]);
+    await page.keyboard.press('Escape');
+    check('Escape closes the label', await page.isHidden('#note'));
+    await every('in the inspection');
+    // The line follows a part that turns.
+    await app('a.choose("rotor")');
+    await page.waitForTimeout(500);
+    await page.mouse.move(600, 640);
+    await page.mouse.down();
+    await page.mouse.move(700, 600, { steps: 12 });
+    const l = await app(LINE);
+    await page.mouse.up();
+    check('the line follows while the watch is turned', l.ok, JSON.stringify(l));
+    await press('Parts');
+    await until('laid out', 'a.world.onMat && a.world.t === 0 && !a.cam.tween', 20000);
+    check('the label closes with the mode', await page.isHidden('#note'));
+    await every('on the mat');
+    await app('a.choose("balanceWheel")');
+    await page.waitForTimeout(700);
+    await shot('l2-parts');
   },
   /** The Watch button leads straight to the finished watch from anywhere. */
   async watch({ page, shot, app, check, press, until }) {
@@ -158,11 +277,20 @@ const scenarios = {
     const hit = await app('const p = a.world.centreOf("ratchetWheel").project(a.studio.camera); return [(p.x+1)/2*innerWidth, (1-p.y)/2*innerHeight]');
     await page.mouse.click(...hit);
     await page.waitForTimeout(300);
-    const title = await page.textContent('#panel section:not([hidden]) h2');
-    check('a click on a part shows its name', !!title, title);
+    const title = await page.textContent('#note h2');
+    check('a click on a part shows its name', !!title && await page.isVisible('#note'), title);
+    const line = await app(LINE);
+    check('the line leads from the spot that was clicked to the label', line.ok && Math.hypot(line.x - hit[0], line.y - hit[1]) < 4, JSON.stringify([line, hit]));
     await shot('4-part');
     await press('Back');
-    await until('together', 'a.world.explode === 0');
+    const lit = (text) => page.getAttribute(`#panel button:text-is("${text}")`, 'aria-pressed');
+    check('the chosen view is lit', await lit('Back') === 'true');
+    await until('together', 'a.world.explode === 0 && !a.cam.tween');
+    await page.mouse.move(600, 420);
+    await page.mouse.down();
+    await page.mouse.move(640, 420, { steps: 4 });
+    await page.mouse.up();
+    check('and no longer after turning the watch by hand', await lit('Back') === 'false');
     await press('Swing the rotor');
     const t0 = await app('return a.m.turns');
     await page.waitForTimeout(2200);
@@ -171,7 +299,13 @@ const scenarios = {
     await press('Escapement');
     await page.waitForTimeout(2200);
     await shot('6-escapement');
-    await press('Unwind the spring');
+    check('the escapement stays lit while the bridges are away', await lit('Escapement') === 'true');
+    await press('Unwind and stop');
+    await until('the watch stopped', '!a.m.running');
+    await press('Wind it up');
+    await until('the same button starts it again', 'a.m.running');
+    await until('and is back to its first meaning', 'a.m.pendingWind === 0', 12000);
+    await press('Unwind and stop');
     await until('the watch stopped', '!a.m.running');
     await page.waitForTimeout(1500);
     const lag = await app('return a.m.lagT');
@@ -247,6 +381,23 @@ const scenarios = {
       await page.waitForTimeout(1900);
       await shot(name);
     }
+    // Next stage leads to the end, one stage at a time.
+    await app('a.world.t = a.world.assembly.stages[4].t + 1');
+    await press('Next stage');
+    await until('the next stage', 'a.world.t >= a.world.assembly.stages[5].t && a.state().playing');
+    check('it goes to the start of the next stage and plays on', await app('return a.world.t < a.world.assembly.stages[5].t + 2'), await app('return a.world.t'));
+    await app('a.world.t = a.world.assembly.stages[1].t + 1');
+    await press('Next stage');
+    await press('Next stage');
+    await until('two clicks still play on', 'a.world.t >= a.world.assembly.stages[3].t && a.state().playing');
+    await press('Pause');
+    const held = await app('return a.world.t');
+    await page.waitForTimeout(400);
+    check('Pause holds it, and the line still points at the part', await app('return a.world.t') === held && await app("return document.getElementById('leader').style.visibility === 'visible'"));
+    await press('Play');
+    await app('a.world.t = a.world.assembly.stages[6].t + 1');
+    await page.waitForTimeout(100);
+    await press('To the end');
     await until('the watch runs by itself', 'a.m.enabled && a.m.running && a.world.bench === 0', 20000);
     await until('it catches up with the clock', 'Math.abs(a.m.handError) < 0.001 && a.m.lagT % 60 < 0.001', 20000);
     check('after assembly the watch starts and finds the right time', true);
@@ -290,6 +441,23 @@ const scenarios = {
     const L = await app(LAYOUT);
     check('no box covers another', !L.over.length, L.over);
     check('the exploded watch is fully visible', !L.hidden && !L.out, L.b);
+    await app('a.choose("escapeWheel")');
+    await page.waitForTimeout(1200);
+    await shot('p5-label');
+    check('a label takes the place of the panel', !(await app(LAYOUT)).over.length && (await app(LINE)).ok, JSON.stringify([(await app(LAYOUT)).over, await app(LINE)]));
+    await page.tap('#note .links button');
+    await page.waitForTimeout(1200);
+    check('a tap on a neighbour leads to it', await page.textContent('#note h2') === 'Fourth wheel and pinion' && (await app(LINE)).ok, JSON.stringify(await app(LINE)));
+    await page.tap('#note .close');
+    check('the panel is back', await page.isVisible('text=Pull apart'));
+    // On the mat, a part near the lower edge must not end up under its own label.
+    await press('Parts');
+    await until('laid out again', 'a.world.onMat && a.world.t === 0 && !a.cam.tween', 20000);
+    const low = await app(`let best = null; for (const id of a.world.rig.parts.keys()) { const p = a.world.centreOf(id).project(a.studio.camera), y = (1 - p.y) / 2 * innerHeight, x = (p.x + 1) / 2 * innerWidth; if (y > 560 && y < 740 && x > 40 && x < 350) best ??= [id, x, y]; } return best`);
+    await app(`a.choose("${low[0]}")`);
+    await page.waitForTimeout(1300);
+    check('a part under the label slides into view', (await app(LINE)).ok, JSON.stringify([low, await app(LINE)]));
+    await shot('p6-label-mat');
     check('the page does not scroll sideways', await app('return document.documentElement.scrollWidth <= innerWidth'));
   },
   async sideways({ page, shot, press, until, check, app }) {
@@ -312,6 +480,10 @@ const scenarios = {
     await page.waitForTimeout(2500);
     await shot('q2-assemble');
     check('no box covers another during assembly', !(await app(LAYOUT)).over.length);
+    await app('document.querySelector(\'[data-do="playPause"]\').click(); a.choose("barrel")');
+    await page.waitForTimeout(1200);
+    await shot('q3-label');
+    check('a label fits here too', !(await app(LAYOUT)).over.length && (await app(LINE)).ok, JSON.stringify(await app(LINE)));
   },
 };
 
