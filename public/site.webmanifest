@@ -1,0 +1,15 @@
+{
+  "name": "Automatic watch",
+  "short_name": "Watch",
+  "description": "A mechanical watch in 3D that keeps real time.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#26342e",
+  "theme_color": "#26342e",
+  "icons": [
+    { "src": "./favicon.svg", "type": "image/svg+xml", "sizes": "any" },
+    { "src": "./icon-192.png", "type": "image/png", "sizes": "192x192" },
+    { "src": "./icon-512.png", "type": "image/png", "sizes": "512x512" },
+    { "src": "./icon-mask-512.png", "type": "image/png", "sizes": "512x512", "purpose": "maskable" }
+  ]
+}

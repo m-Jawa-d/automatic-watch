@@ -91,6 +91,18 @@ export class Movement {
     if (this.crownOut) this.pendingSet = wrap(this.lagH, HALF_DAY);
     else this.catch = null;
   }
+  /** Back in one piece, as if it had never been taken apart. */
+  resume(turns) {
+    this.enabled = true;
+    this.turns = turns;
+    this.pendingWind = 0;
+    this.catch = null;
+    this.running = turns > 0;
+    this.amplitude = this.running ? LEVER.amplitude : 0;
+    if (!this.running) return; // it had stopped before, and still shows that moment
+    this.lagT = 0;
+    this.lagH = this.setLag;
+  }
   /** Watchmaker's let-down: release the click and let the spring unwind. */
   letDown() {
     this.turns = 0;

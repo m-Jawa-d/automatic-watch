@@ -7,6 +7,7 @@ import {
   Scene, PerspectiveCamera, WebGLRenderer, PMREMGenerator, Mesh, MeshBasicMaterial, PlaneGeometry, SphereGeometry, BackSide, Color,
   DirectionalLight, PCFShadowMap, ACESFilmicToneMapping, SRGBColorSpace, DoubleSide, ShaderMaterial, Vector3, BufferGeometry, BufferAttribute,
 } from 'three';
+import { FOV } from '../app/framing.js';
 
 function softboxScene() {
   const s = new Scene();
@@ -78,7 +79,7 @@ export function createStudio(canvas, { quality }) {
   env.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
   pmrem.dispose();
 
-  const camera = new PerspectiveCamera(26, 1, 2, 2500);
+  const camera = new PerspectiveCamera(FOV, 1, 2, 2500);
 
   const key = new DirectionalLight('#fff1de', 2.0);
   key.castShadow = true;

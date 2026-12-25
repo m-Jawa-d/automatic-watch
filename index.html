@@ -4,20 +4,38 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#26342e" />
-    <meta name="description" content="A working 3D automatic watch. Take it apart, build it, and look inside while it runs." />
+    <meta name="color-scheme" content="dark" />
+    <title>Automatic watch: a working 3D movement you can take apart</title>
+    <meta name="description" content="A mechanical watch in 3D that keeps real time. Swing it to wind the spring, lay out its 116 parts, watch it being assembled and look inside while it runs." />
+    <meta name="application-name" content="Automatic watch" />
+    <meta name="apple-mobile-web-app-title" content="Automatic watch" />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
-    <title>Automatic watch</title>
+    <link rel="icon" href="./icon-32.png" type="image/png" sizes="32x32" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <link rel="manifest" href="./site.webmanifest" />
+    <!-- Preview when the link is shared. The address comes from VITE_SITE_URL, see README. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Automatic watch" />
+    <meta property="og:title" content="A working automatic watch in 3D" />
+    <meta property="og:description" content="116 parts that keep real time. Swing it, take it apart, watch it being assembled." />
+    <meta property="og:image" content="%VITE_SITE_URL%preview.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="A skeleton watch seen from the front. The left half is a technical drawing, the right half is the finished steel watch." />
+    <meta name="twitter:card" content="summary_large_image" />
     <style>
       body { margin: 0; background: #26342e; color: #ece7da; font-family: "Arial Narrow", system-ui, sans-serif; }
-      #load { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; }
-      #load svg { width: 76px; }
+      #load { visibility: hidden; }
     </style>
   </head>
   <body>
     <canvas id="view" tabindex="0" aria-label="3D model of an automatic watch. Drag to turn it, scroll or pinch to zoom."></canvas>
     <div id="load">
-      <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="10.5" fill="none" stroke="#e6bd74" stroke-width="3" stroke-dasharray="2.2 1.1" /><circle cx="16" cy="16" r="8" fill="none" stroke="#e6bd74" stroke-width="1.6" /><path d="M16 8v16M8 16h16" stroke="#e6bd74" stroke-width="1.6" /><circle cx="16" cy="16" r="2.2" fill="#a30a2c" /></svg>
-      <p id="progress" role="status">Cutting the parts…</p>
+      <i class="paper"></i><canvas aria-hidden="true"></canvas><canvas aria-hidden="true"></canvas><i class="arm"></i>
+      <div class="size" role="progressbar" aria-label="Making the watch" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <i class="line"></i><div class="text"><span class="name">Sharpening the pencil</span><span class="count"></span></div>
+      </div>
     </div>
     <script type="module" src="/src/main.js"></script>
   </body>

@@ -227,10 +227,13 @@ export const autoUpper = {
 
 // --- Screws -------------------------------------------------------------------
 let turn = 0;
-const screwPart = (id, name, p, spec, info) => ({
-  id, name, set: name.replace(/screw$/, 'screws'), group: 'Screws', info, home: [p[0], p[1]], screw: spec.up ?? -1,
-  build: (b) => screw(b, { slotAngle: (turn = (turn * 1.7 + 0.9) % 3.1), ...spec }),
-});
+const screwPart = (id, name, p, spec, info) => {
+  const slotAngle = (turn = (turn * 1.7 + 0.9) % 3.1); // each slot stops at its own angle
+  return {
+    id, name, set: name.replace(/screw$/, 'screws'), group: 'Screws', info, home: [p[0], p[1]], screw: spec.up ?? -1,
+    build: (b) => screw(b, { slotAngle, ...spec }),
+  };
+};
 const bridgeSeat = Z.bridge[0] + 0.305;
 const many = (prefix, name, list, spec, info) => list.map((p, i) => screwPart(`${prefix}${i + 1}`, name, p, spec, info));
 const hold = (what) => `Blued steel screw. It holds the ${what}.`;

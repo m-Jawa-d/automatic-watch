@@ -36,6 +36,92 @@ const LAYOUT = `
   return { over, hidden: cut(parts, box.panel) || cut(parts, box.modes), out: b[0] < 0 || b[1] < 0 || b[2] > innerWidth || b[3] > innerHeight, b };`;
 
 const scenarios = {
+  /** The drawing on the loading screen, and how it turns into the watch. */
+  async loading({ page, shot, app, check, until }) {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 3 }); // slow enough to look at
+    await page.reload();
+    await page.waitForFunction(() => /^(4|5)\d of/.test(document.querySelector('#load .count')?.textContent), null, { timeout: 30000 });
+    await shot('0-loading');
+    await page.waitForFunction(() => window.__app, null, { timeout: 60000 });
+    check('every part was drawn', await page.textContent('#load .count').catch(() => '') === '116 of 116');
+    await until('the drawing is gone', '!document.getElementById("load")');
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+    await until('the first view', '!a.cam.tween && a.state().mode === "watch"');
+    // The drawing stands exactly where the watch then appears, on every shape of screen.
+    for (const [width, height] of [[1440, 900], [820, 1180], [390, 844], [667, 375]]) {
+      await page.setViewportSize({ width, height });
+      await page.waitForTimeout(400);
+      const off = await app(`const { frontView } = await import('/src/app/framing.js'); a.cam.jump({ ...a.view.watch(), az: 0, el: 0 }); a.cam.insetNow = { ...a.cam.inset }; a.cam.update(0);
+        const f = frontView(innerWidth, innerHeight), v = a.studio.camera.position.clone();
+        return Math.max(...[[0, 0, 0], [20, 0, 0], [0, -20, 1.4], [14, 3, -5]].map((p) => { v.set(...p).project(a.studio.camera); const [x, y] = f.at(...p); return Math.hypot((v.x + 1) / 2 * innerWidth - x, (1 - v.y) / 2 * innerHeight - y); }))`);
+      check(`drawing and watch match at ${width} × ${height}`, off < 0.5, `${off} px`);
+    }
+  },
+  /** Nothing covers anything else, on any shape of screen. */
+  async sizes({ page, app, check, press, until }) {
+    await until('the first view', '!document.getElementById("load") && !a.cam.tween');
+    const all = [[320, 568], [360, 640], [568, 320], [667, 375], [820, 700], [821, 900], [1024, 768], [1920, 1080]];
+    const look = async (what) => {
+      for (const [width, height] of all) {
+        await page.setViewportSize({ width, height });
+        await page.waitForTimeout(120);
+        const { over } = await app(LAYOUT);
+        const cut = await app("return [...document.querySelectorAll('#modes button')].filter((b) => { const r = b.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth || b.scrollWidth > b.clientWidth + 1; }).map((b) => b.textContent)");
+        check(`${what} at ${width} × ${height}`, !over.length && !cut.length, [...over, ...cut].join());
+      }
+    };
+    await look('the watch');
+    await press('Inspect');
+    await until('pulled apart', 'a.world.explode === 1');
+    await look('the inspection');
+    await press('Assemble');
+    await until('assembly runs', 'a.state().playing');
+    await look('the assembly');
+  },
+  /** The Watch button leads straight to the finished watch from anywhere. */
+  async watch({ page, shot, app, check, press, until }) {
+    await until('the first view', '!document.getElementById("load") && !a.cam.tween');
+    const first = await app('return a.studio.camera.position.toArray()'), turns = await app('return a.m.turns');
+    const whole = async (from, limit) => {
+      const t0 = Date.now();
+      await press('Watch');
+      await until(`the finished watch, from ${from}`, 'a.world.bench === 0 && !a.world.onMat && a.world.explode === 0 && !a.cam.tween && a.m.running && a.state().mode === "watch"');
+      const s = (Date.now() - t0) / 1000;
+      await page.waitForTimeout(400); // and it stays there
+      const p = await app('return a.studio.camera.position.toArray()');
+      check(`from ${from} the finished watch is there in ${limit} s`, s < limit, s);
+      check(`from ${from} it is the first view again`, Math.hypot(...p.map((v, i) => v - first[i])) < 0.5, p);
+      // After slow motion the hands run on to the right time, without a jump.
+      await until(`the device time, from ${from}`, 'Math.abs(a.m.handError) < 0.01', 9000);
+      check('the button is lit', await page.getAttribute('[data-mode="watch"]', 'aria-pressed') === 'true');
+    };
+    await press('Parts');
+    await until('laid out', 'a.world.onMat && a.world.t === 0');
+    await whole('the parts', 3.5);
+    check('the spring is as full as before', Math.abs(await app('return a.m.turns') - turns) < 0.05, await app('return a.m.turns'));
+    await shot('0-watch-again');
+    await press('Assemble');
+    await until('assembly runs', 'a.state().playing');
+    await page.waitForTimeout(1500);
+    await whole('the assembly', 3.5);
+    await press('Inspect');
+    await until('pulled apart', 'a.world.explode === 1');
+    await whole('the inspection', 3.5);
+    // In the middle of a move, and twice in a row.
+    await press('Parts');
+    await page.waitForTimeout(500);
+    await press('Watch');
+    await whole('a half finished move', 3.5);
+    // Before the first picture of the move.
+    await app("document.querySelector('[data-mode=parts]').click(); await null; document.querySelector('[data-mode=watch]').click()");
+    await whole('a move that has just begun', 3.5);
+    await page.mouse.move(720, 400);
+    await page.mouse.down();
+    await page.mouse.move(980, 460, { steps: 6 });
+    await page.mouse.up();
+    await whole('a watch that is still turning', 3.5);
+  },
   async crown({ page, shot, app, check, press, until }) {
     await page.waitForTimeout(2600);
     await shot('1-watch');
@@ -118,18 +204,18 @@ const scenarios = {
     const watch = (ms) => app(`return new Promise((done) => { const out = [], t0 = performance.now(); const f = () => { out.push(a.m.rotor * 180 / Math.PI); performance.now() - t0 < ${ms} ? requestAnimationFrame(f) : done(out); }; f(); })`);
     const rest = await watch(300);
     check('the rotor hangs still when nobody moves the watch', Math.max(...rest) - Math.min(...rest) < 0.01 && Math.abs(rest[0]) < 15, rest[0]);
-    const drag = async (dx, dy, steps) => {
+    const drag = async (dx, dy, steps, pause) => {
       const seen = watch(4500);
       await page.mouse.move(720, 420);
       await page.mouse.down();
-      for (let i = 1; i <= steps; i++) { await page.mouse.move(720 + (dx * i) / steps, 420 + (dy * i) / steps); await page.waitForTimeout(12); }
+      for (let i = 1; i <= steps; i++) { await page.mouse.move(720 + (dx * i) / steps, 420 + (dy * i) / steps); if (pause) await page.waitForTimeout(pause); }
       await page.mouse.up();
       return seen;
     };
     const turns = await app('return a.m.turns'), sweep = (v) => Math.max(...v) - Math.min(...v);
-    const slow = await drag(-60, 0, 24);
+    const slow = await drag(-60, 0, 24, 12);
     check('a gentle drag moves it a little', sweep(slow) > 3 && sweep(slow) < 90, sweep(slow));
-    const fast = await drag(420, 20, 16);
+    const fast = await drag(420, 20, 7, 0);
     check('a quick drag swings it far', sweep(fast) > 60 && sweep(fast) > sweep(slow), sweep(fast));
     check('it calms down by itself', Math.abs(fast.at(-1) - fast.at(-20)) < 1.5, fast.at(-1) - fast.at(-20));
     check('swinging winds the spring', (await app('return a.m.turns')) > turns);
@@ -170,14 +256,23 @@ const scenarios = {
     await page.waitForTimeout(2600);
     await shot('p1-watch');
     // The phone is turned on its side in the hand, then shaken.
-    const feel = (beta, gamma, x = 0) => app(`const b = ${beta} * Math.PI / 180, g = ${gamma} * Math.PI / 180;
-      dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 0, beta: ${beta}, gamma: ${gamma} }));
-      dispatchEvent(new DeviceMotionEvent('devicemotion', { accelerationIncludingGravity: { x: -Math.cos(b) * Math.sin(g) * 9.81 + ${x}, y: Math.sin(b) * 9.81, z: Math.cos(b) * Math.cos(g) * 9.81 } }))`);
-    for (let i = 0; i < 90; i++) { await feel(20, 60); await page.waitForTimeout(16); }
-    const tilted = await app('return a.m.rotor * 180 / Math.PI');
-    check('tilting the phone to the right lets the rotor fall to the right', tilted > 45 && tilted < 100, tilted);
+    // The readings come from inside the page, as evenly as those of a real sensor.
+    const feel = (beta, gamma, shake, ms) => app(`return new Promise((done) => {
+      const b = ${beta} * Math.PI / 180, g = ${gamma} * Math.PI / 180, t0 = performance.now(); let top = 0;
+      const send = () => {
+        const t = performance.now() - t0;
+        dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 0, beta: ${beta}, gamma: ${gamma} }));
+        dispatchEvent(new DeviceMotionEvent('devicemotion', { accelerationIncludingGravity: { x: -Math.cos(b) * Math.sin(g) * 9.81 + ${shake} * Math.sin(t / 45), y: Math.sin(b) * 9.81, z: Math.cos(b) * Math.cos(g) * 9.81 } }));
+        const now = a.m.rotor * 180 / Math.PI;
+        top = Math.max(top, now);
+        t < ${ms} ? setTimeout(send, 16) : done({ now, top });
+      };
+      send();
+    })`);
+    const tilt = await feel(20, 60, 0, 4500);
+    check('tilting the phone to the right lets the rotor fall to the right', tilt.now > 45 && tilt.now < 90 && tilt.top < 140, JSON.stringify(tilt));
     const before = await app('return a.m.turns');
-    for (let i = 0; i < 90; i++) { await feel(70, 0, 25 * Math.sin(i * 0.35)); await page.waitForTimeout(16); }
+    await feel(70, 0, 25, 1800);
     check('shaking the phone winds the spring', (await app('return a.m.turns')) > before);
     await press('Parts');
     await until('laid out', 'a.world.onMat && a.world.t === 0');

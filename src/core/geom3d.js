@@ -64,6 +64,16 @@ function contourFrame(p) {
 
 export class Builder {
   channels = new Map();
+  /** Set while loading: builders then also note the edges of what they make, for the drawing on the loading screen. */
+  static trace = false;
+  lines = Builder.trace ? [] : null;
+  /** @param side true for edges that only show when the part lies on its side */
+  #edge(finish, pts, side = false) {
+    this.lines?.push({ finish, side, pts: Float32Array.from(pts.flat()) });
+  }
+  #loop(pts, z) {
+    return [...pts, pts[0]].map((p) => [p[0], p[1], z]);
+  }
   ch(mat) {
     let c = this.channels.get(mat);
     if (!c) this.channels.set(mat, (c = new Channel()));
@@ -82,6 +92,12 @@ export class Builder {
       const contours = [outer, ...holes].map(tidy).map((pts) => ({ pts, f: contourFrame(pts) }));
       const wall = this.ch(side);
       const [tt, dt] = insetAll(contours, bt), [bbt, db] = bb === bt ? [tt, dt] : insetAll(contours, bb);
+      if (this.lines) for (const { pts } of contours) {
+        this.#edge(top ?? mat, this.#loop(pts, z1));
+        this.#edge(side, this.#loop(pts, z0), true);
+        const r = pts.map((p) => hypot(p[0], p[1])), n = pts.length;
+        pts.forEach((p, i) => { if (p[1] > -1e-6 && r[i] > r[(i + 1) % n] && r[i] >= r[(i + n - 1) % n]) this.#edge(side, [[...p, z0], [...p, z1]], true); });
+      }
       contours.forEach(({ pts, f }, i) => {
         this.#strip(wall, pts, f, pts, z0 + db, pts, z1 - dt, 0);
         if (dt) this.#strip(this.ch(bevel), pts, f, pts, z1 - dt, tt[i], z1, 1);
@@ -148,6 +164,17 @@ export class Builder {
     const full = abs(a1 - a0 - 2 * PI) < 1e-9;
     const S = segs ?? max(10, ceil(segsFor(rMax) * ((a1 - a0) / (2 * PI))));
     const f = contourFrame(p.map((q) => [q[0], q[1]]));
+    if (this.lines) {
+      // Real edges and the outline only, not the steps of a dome.
+      const seen = [], rim = p.map((q, i) => ({ r: q[0], z: q[1], m: q[2], sharp: !f[i].smooth || q[0] === rMax })).filter((q) => q.sharp);
+      for (const { r, z, m } of rim.sort((a, b) => b.z - a.z)) {
+        if (r < 0.1 || seen.some((v) => abs(v - r) < 0.16)) continue;
+        seen.push(r);
+        const N = min(S, 120);
+        this.#edge(m ?? mat, Array.from({ length: N + 1 }, (_, i) => { const t = a0 + ((a1 - a0) * i) / N; return [cx + r * cos(t), cy + r * sin(t), z]; }));
+      }
+      for (const k of [1, -1]) this.#edge(mat, p.map((q) => [cx + k * q[0], cy, q[1]]), true);
+    }
     for (let i = 0; i < n; i++) {
       const a = p[i], b = p[(i + 1) % n];
       if (a[0] < 1e-6 && b[0] < 1e-6) continue;
@@ -285,6 +312,7 @@ export class Builder {
 
   /** Flat strip standing on edge along a 2D path. */
   ribbon(path, half, z0, z1, mat) {
+    this.#edge(mat, path.map((p) => [p[0], p[1], z1]));
     const c = this.ch(mat);
     writeRibbon(path, half, z0, z1, (...a) => c.v(...a), (...a) => c.t(...a));
     return this;
@@ -356,6 +384,11 @@ export class Builder {
       }
       for (const i of src.idx) c.idx.push(i + base);
     }
+    if (this.lines) for (const l of other.lines ?? []) {
+      const pts = l.pts.slice();
+      for (let i = 0; i < pts.length; i += 3) v.fromArray(pts, i).applyMatrix4(matrix).toArray(pts, i);
+      this.lines.push({ ...l, pts, side: l.side && matrix !== AXIAL });
+    }
     return this;
   }
   /** Build with fn about a local Z axis, then lay that axis along +X (local x→y, y→z, z→x). */
@@ -375,6 +408,7 @@ export class Builder {
   }
   warpAll(fn) {
     this.#warp(new Map(), fn);
+    for (const { pts } of this.lines ?? []) for (let i = 0; i < pts.length; i += 3) pts.set(fn(pts[i], pts[i + 1], pts[i + 2]), i);
   }
   #warp(start, fn) {
     for (const [k, c] of this.channels) for (let i = start.get(k) ?? 0; i < c.pos.length; i += 3) {

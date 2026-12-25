@@ -18,7 +18,11 @@ npm run dev        # then open the address it prints
 | `npm run build` | makes the finished site in `dist/` |
 | `npm run preview` | serves `dist/` |
 | `npm test` | gear, timing, collision and layout tests (one to two minutes) |
+| `npm run images` | remakes the app icons and the picture for shared links |
 | `npm run shots` | drives the app in headless Chrome, checks it, saves pictures in `shots/` |
+
+If you publish it, build with its address so that shared links show the preview picture:
+`VITE_SITE_URL=https://example.com/ npm run build`.
 
 On a phone, use `npm run phone` and open the `https` address it prints. Phones only
 share their motion with https pages, and this one signs its own certificate, so the
@@ -31,11 +35,16 @@ phone shows a warning first. An iPhone also asks after you tap
 * **Move it quickly** and the rotor swings, as in a hand. Look at the back to see it. It
   also winds the watch a little, and can start an empty one.
 * **Click the crown** to wind. Its panel also lets you pull it out and set the hands.
+* **Watch** goes straight back to the finished watch, from anywhere.
 * **Parts** takes the watch apart and lays it out on the mat.
 * **Assemble** puts it together in the real order, then winds and starts it.
 * **Inspect** pulls it apart in the air. Slow it down, click a part, look at the
   escapement, swing the rotor or let the spring run down. Press Inspect again to
   go back.
+
+The picture runs at the rate of your display, also at 120 Hz and above. Safari on an iPhone
+limits every page to 60 unless you turn off *Prefer Page Rendering Updates near 60fps* in
+its feature flags.
 
 The mainspring lasts 40 hours and runs down while the page is closed. If the watch
 has stopped, wind it and it goes back to the right time.

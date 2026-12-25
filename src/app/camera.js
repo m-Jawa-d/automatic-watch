@@ -2,9 +2,11 @@
 import { MOUSE, TOUCH, Vector3, Spherical } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import gsap from 'gsap';
+import { distanceFor } from './framing.js';
 
-const { tan, max, min, PI, abs } = Math;
+const { max, min, PI, abs } = Math;
 const UP = new Vector3(0, 1, 0);
+const COAST = 0.09; // share of a drag that is used up in 1/60 s
 
 export class CameraRig {
   constructor(camera, dom, { reduced }) {
@@ -14,7 +16,6 @@ export class CameraRig {
     this.guide = null; // function returning a wanted view; follows it until the user takes over
     const c = (this.controls = new OrbitControls(camera, dom));
     c.enableDamping = true;
-    c.dampingFactor = 0.09;
     c.rotateSpeed = 0.75;
     c.zoomSpeed = 0.9;
     c.addEventListener('start', () => { this.held = true; this.tween?.kill(); this.tween = null; if (this.guide) this.released = true; });
@@ -26,9 +27,7 @@ export class CameraRig {
   }
   /** Distance at which a w × h rectangle fills the free part of the screen. */
   fit(w, h, shareW = 1, shareH = 1) {
-    const freeW = shareW * this.free.w, freeH = shareH * this.free.h;
-    const t = tan((this.camera.fov * PI) / 360);
-    return max(h / (2 * t * freeH), w / (2 * t * this.camera.aspect * freeW));
+    return distanceFor(w, h, shareW * this.free.w, shareH * this.free.h, this.camera.aspect, this.camera.fov);
   }
   #read() {
     const { camera, controls, view } = this;
@@ -44,9 +43,19 @@ export class CameraRig {
     camera.up.copy(UP);
     camera.lookAt(controls.target);
   }
+  /** Forget the swing that is left from a drag, or it would go on after a guided move. */
+  #settle() {
+    const { controls: c } = this;
+    this.#read();
+    c.enableDamping = false;
+    c.update();
+    c.enableDamping = true;
+    this.#write();
+    return this.view;
+  }
   go(to, dur = 1.4, ease = 'power2.inOut') {
     this.tween?.kill();
-    const v = this.#read();
+    const v = this.#settle();
     this.controls.enabled = true;
     // Take the short way round.
     if (to.az !== undefined) while (to.az - v.az > 180) v.az += 360;
@@ -59,7 +68,7 @@ export class CameraRig {
     this.tween?.kill();
     this.tween = null;
     this.jumped = true; // nobody moved the watch: the rotor should not feel it
-    Object.assign(this.#read(), to);
+    Object.assign(this.#settle(), to);
     this.#write();
     this.controls.update();
   }
@@ -84,6 +93,8 @@ export class CameraRig {
       this.#write();
     }
     if (!this.tween) {
+      // Coasting after a drag lasts equally long at 60, 120 or 240 pictures a second.
+      c.dampingFactor = 1 - (1 - COAST) ** (dt * 60);
       c.update(dt);
       if (b) {
         const t = c.target, x = min(b.x, max(-b.x, t.x)), y = min(b.y1 ?? b.y, max(b.y0 ?? -b.y, t.y)), z = min(b.z, max(-b.z, t.z));

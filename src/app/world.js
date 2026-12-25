@@ -23,12 +23,12 @@ const ONE = new Vector3(1, 1, 1);
 const smooth = (t) => t * t * (3 - 2 * t);
 
 export class World {
-  static async create(canvas, { lite, onProgress }) {
+  static async create(canvas, { lite, pose, onPart }) {
     const w = new World();
     w.lite = lite;
     w.studio = createStudio(canvas, { quality: { shadow: lite ? 1024 : 2048 } });
     w.materials = new Materials({ lite });
-    w.rig = await Rig.load(w.materials.get, onProgress);
+    w.rig = await Rig.load(w.materials.get, pose, onPart);
     w.studio.scene.add(w.rig.root);
     w.rig.root.matrixAutoUpdate = false;
     for (const p of w.rig.parts.values()) p.node.matrixAutoUpdate = false;

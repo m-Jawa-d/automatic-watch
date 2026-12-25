@@ -200,7 +200,9 @@ describe('motion sensor of a phone', () => {
     const a = fake(), p = new Phone(a.win);
     await p.begin();
     for (let i = 0; i < 10; i++) a.hold(80, 0);
-    a.win.t += 1000;
+    a.win.t += 800; // a short gap changes nothing
+    expect(p.felt.y).toBeLessThan(-0.9);
+    a.win.t += 3000;
     expect(p.felt).toBe(null);
     const b = fake({ orientation: false }), q = new Phone(b.win);
     await q.begin();

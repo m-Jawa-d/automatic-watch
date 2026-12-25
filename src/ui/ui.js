@@ -33,7 +33,7 @@ export class UI {
     this.state = el('<div id="state"><p class="time"></p><p class="note" role="status"></p><button class="btn" hidden>Swing it with this phone</button></div>');
     this.reserve = gauge();
     this.modes = el(`<nav id="modes" aria-label="View">
-      <button data-mode="parts" aria-pressed="false">Parts</button><button data-mode="assemble" aria-pressed="false">Assemble</button><button data-mode="inspect" aria-pressed="false">Inspect</button></nav>`);
+      <button data-mode="watch" aria-pressed="true">Watch</button><button data-mode="parts" aria-pressed="false">Parts</button><button data-mode="assemble" aria-pressed="false">Assemble</button><button data-mode="inspect" aria-pressed="false">Inspect</button></nav>`);
     this.panel = el('<aside id="panel" hidden></aside>');
     document.body.append(this.state, this.reserve, this.panel, this.modes);
     this.modes.addEventListener('click', (e) => { const m = e.target.closest('button')?.dataset.mode; if (m) actions.mode(m); });

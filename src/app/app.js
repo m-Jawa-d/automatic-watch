@@ -3,7 +3,8 @@ import { Vector3 } from 'three';
 import gsap from 'gsap';
 import { World } from './world.js';
 import { CameraRig } from './camera.js';
-import { Quality } from './quality.js';
+import { Quality, paceOf } from './quality.js';
+import { isNarrow, isSmall, watchSize, lift } from './framing.js';
 import { Hand } from './hand.js';
 import { Phone } from './phone.js';
 import { createClock, loadState, saveState } from './clock.js';
@@ -18,17 +19,16 @@ const CROWN_IDS = ['crown', 'stem'];
 /** Taken off for the close look at the escapement. */
 const COVERING = (d) => /^(auto|rotor|reverser|reduction|driving|caseback|trainBridge|trainJewel|trainScrew|palletBridge|palletJewel|palletScrew|balanceCock|cockScrew|regulator|studCarrier|upperShock|barrelBridgeJewel)/.test(d.id);
 
-export async function start(onProgress) {
+/** Lets the page paint before the next heavy step. */
+const breathe = () => new Promise((r) => { requestAnimationFrame(() => setTimeout(r)); setTimeout(r, 250); }); // the second for a hidden tab
+
+/** @param sketch the loading screen */
+export async function start(sketch) {
   const canvas = document.getElementById('view');
   const phone = matchMedia('(pointer: coarse)').matches && min(screen.width, screen.height) < 820;
   const lite = phone || (navigator.hardwareConcurrency || 4) < 4;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const world = await World.create(canvas, { lite, onProgress });
-  const { studio } = world;
-  const cam = new CameraRig(studio.camera, canvas, { reduced });
-  const quality = new Quality(studio.renderer, { lite });
   const clock = createClock();
-  const hand = new Hand(), sensor = new Phone();
 
   // --- The movement, picked up where it was left ---------------------------------
   const m = new Movement({ now: clock(), reserve: 0.7 });
@@ -49,15 +49,21 @@ export async function start(onProgress) {
   }
   m.rotor = 0;
 
+  // --- The scene. Each part is drawn on the loading screen as it is cut ---------
+  const world = await World.create(canvas, { lite, pose: m.pose(), onPart: (p) => sketch.part(p) });
+  const { studio } = world;
+  const cam = new CameraRig(studio.camera, canvas, { reduced });
+  const quality = new Quality({ lite, pace: paceOf(sketch.times) });
+  const hand = new Hand(), sensor = new Phone();
+
   let mode = 'watch', ticket = 0, playing = false, pace = 1, chosen = null, crownPanel = false, opened = false, keptTurns = m.turns;
   const live = { pack: null }; // running tweens of the scene state
 
   // --- Views -----------------------------------------------------------------------
   const size = () => ({ w: innerWidth, h: innerHeight });
-  const narrow = () => size().w / size().h < 0.8;
-  const small = () => size().w <= 820 && size().h > 520; // the panel sits below the watch
+  const narrow = () => isNarrow(innerWidth, innerHeight), small = () => isSmall(innerWidth, innerHeight);
   const view = {
-    watch: () => ({ x: 0, y: 0, z: 0, az: -16, el: 9, dist: cam.fit(narrow() ? 47 : 54, 50, 0.94, small() ? 0.92 : 0.8) }),
+    watch: () => ({ x: 0, y: 0, z: 0, az: -16, el: 9, dist: cam.fit(...watchSize(innerWidth, innerHeight)) }),
     parts: () => {
       const L = world.layout, el = 68;
       if (!narrow()) return { x: 0, y: 0, z: 3, az: 0, el, dist: cam.fit(L.width, L.height, 0.97, 0.84) * 1.02 };
@@ -105,8 +111,8 @@ export async function start(onProgress) {
       // Free band between the readouts at the top and the panel.
       const top = Math.max(ui.state.getBoundingClientRect().bottom, ui.reserve.getBoundingClientRect().bottom) + 6, low = open ? r.top - 8 : h - 84;
       cam.free = { w: 1, h: open ? max(0.3, (low - top) / h) : 1 };
-      cam.inset = { x: 0, y: open ? 1 - (top + low) / h : 0.02 };
-    } else cam.inset = { x: open ? (r.width + 32) / w : 0, y: 0.05 };
+      cam.inset = { x: 0, y: open ? 1 - (top + low) / h : lift(w, h) };
+    } else cam.inset = { x: open ? (r.width + 32) / w : 0, y: lift(w, h) };
   }
 
   // --- Moves between arrangements ----------------------------------------------------
@@ -169,6 +175,23 @@ export async function start(onProgress) {
     return true;
   }
 
+  /** Straight from the mat to the finished watch, with a short fade, as when the page opens. */
+  async function cut(t) {
+    gsap.killTweensOf(m);
+    canvas.classList.add('away');
+    await pause(reduced ? 0 : 0.26);
+    if (!stale(t)) {
+      Object.assign(world, { onMat: false, bench: 0, explode: 0, t: world.assembly.end, pieces: false });
+      if (!m.enabled) m.resume(keptTurns);
+      objectMode();
+      cam.guide = null;
+      const v = view.watch();
+      cam.jump({ ...v, az: -42, el: 16, dist: v.dist * 1.25 });
+      cam.go(v, 1.9, 'power3.out');
+    }
+    canvas.classList.remove('away');
+  }
+
   async function go(next) {
     if (next === mode && next === 'inspect') next = 'watch';
     if (next === mode && next === 'parts') return;
@@ -182,11 +205,13 @@ export async function start(onProgress) {
     ui.mode(next);
     refresh();
     if (next === 'watch') {
-      if (!(await together(t))) return;
-      if (!(await toWatch(t))) return;
+      if (world.onMat || world.bench > 0 || !m.enabled) return cut(t);
+      m.pushCrown();
       objectMode();
       cam.guide = null;
-      if (world.bench === 0) cam.go(view.watch(), 1.2);
+      cam.go(view.watch(), 1.2);
+      if (!(await together(t))) return;
+      world.pieces = false;
     }
     if (next === 'parts') {
       if (!(await toBench(t))) return;
@@ -233,7 +258,7 @@ export async function start(onProgress) {
   function finish() {
     playing = false;
     mode = 'watch';
-    ui.mode(null);
+    ui.mode(mode);
     const t = ++ticket;
     toWatch(t).then((ok) => { if (ok) { objectMode(); refresh(); } });
     refresh();
@@ -402,14 +427,27 @@ export async function start(onProgress) {
   }
   const loop = (now) => { if (!frozen) step(now); requestAnimationFrame(loop); };
 
+  // The last heavy steps, one at a time, so that the drawing goes on.
+  await breathe();
   resize(true);
   objectMode();
-  cam.jump({ ...view.watch(), az: -42, el: 16, dist: view.watch().dist * 1.25 });
+  // Stand exactly where the drawing is: straight from the front, already shifted.
+  cam.insetNow = { ...cam.inset };
+  cam.jump({ ...view.watch(), az: 0, el: 0 });
+  ui.mode(mode);
   ui.choose('inspect', 'rate', 1);
   refresh();
+  await breathe();
+  world.place();
+  await studio.renderer.compileAsync(studio.scene, studio.camera);
+  await sketch.finish();
+  last = performance.now();
+  m.update(0, clock());
   draw(0);
-  cam.go(view.watch(), 2.4, 'power3.out');
+  await breathe();
   requestAnimationFrame(loop);
+  sketch.dissolve();
+  gsap.delayedCall(reduced ? 0 : 0.55, () => { if (mode === 'watch' && !cam.held && !cam.tween) cam.go(view.watch(), 2.2, 'power2.inOut'); });
 
   if (matchMedia('(pointer: coarse)').matches) sensor.begin().then((s) => { ui.askMotion(s === 'ask'); panelChanged(); });
 
@@ -418,7 +456,7 @@ export async function start(onProgress) {
     world, cam, m, hand, sensor, quality, studio, ui, go, view, step, explodeTo, FULL_TURNS, TAU,
     freeze: (v) => { frozen = v; last = performance.now(); },
     draw, state: () => ({ mode, playing, t: world.t, bench: world.bench, onMat: world.onMat, explode: world.explode, chosen }),
-    info: () => ({ ...studio.renderer.info.render, ms: quality.ms, ratio: quality.ratio, shadowEvery: quality.shadowEvery }),
+    info: () => ({ ...studio.renderer.info.render, ms: quality.ms, ratio: quality.ratio, hz: quality.hz, shadowEvery: quality.shadowEvery }),
   };
   void cos;
 }

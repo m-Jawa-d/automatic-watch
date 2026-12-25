@@ -175,6 +175,17 @@ motion as lifting the movement into it from the back.
   the browser name.
 * The rotor keeps real time in slow motion, because the hand that moves it does.
 
+* **The loading screen is a drawing of the watch** (`src/ui/sketch.js`). While parts are cut,
+  the builder notes their real edges, and each part draws itself in its place with the hands
+  at the present time. Drawing and 3D view share one framing (`src/app/framing.js`), so the
+  lines lie exactly on the watch that replaces them.
+* **Watch** skips the assembly: a short fade, then the first view with the spring as full
+  as before. Taking it apart and building it stay as they were.
+* **Frame rate follows the display** (`src/app/quality.js`): 60, 90, 120, 144 Hz or more. The
+  pace is measured while loading and kept up to date. If pictures come late, shadows are
+  redrawn less often and the resolution drops, on fast displays never below 1.3 as long as
+  56 pictures a second are reached. All motion is counted in seconds, not in pictures.
+
 ## 6. Stages
 
 1. Gear train. 2. Escapement. 3. Power and winding. 4. Keyless works.

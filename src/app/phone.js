@@ -4,6 +4,7 @@
  * and iPhones ask the user first.
  */
 const G = 9.81;
+const SILENT = 2500; // ms without a reading before the sensor counts as gone. Short gaps must not make “down” jump.
 
 /** Straight up, seen from the device: x to its right, y to its top, z out of the screen. */
 export const upOf = (beta, gamma) => {
@@ -63,7 +64,7 @@ export class Phone {
   }
   /** What a loose weight in the phone is pulled by, in g and in screen directions. Null without a sensor. */
   get felt() {
-    if (!this.#last || Math.abs(this.#vote) < 3 || this.win.performance.now() - this.#time > 500) return null;
+    if (!this.#last || Math.abs(this.#vote) < 3 || this.win.performance.now() - this.#time > SILENT) return null;
     const k = -Math.sign(this.#vote) / G, a = this.#last;
     return toScreen({ x: k * a.x, y: k * a.y, z: k * a.z }, this.win.screen?.orientation?.angle ?? this.win.orientation ?? 0);
   }

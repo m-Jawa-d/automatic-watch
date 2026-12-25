@@ -1,5 +1,5 @@
 /** Builds the 3D objects of the watch and moves them to a pose. No DOM needed, so tests use it too. */
-import { Group, Mesh } from 'three';
+import { Group, Mesh, Vector3 } from 'three';
 import { Builder } from '../core/geom3d.js';
 import { PARTS } from '../parts/index.js';
 import { STEM_Z } from '../spec.js';
@@ -15,6 +15,7 @@ function meshes(build, group, material) {
     m.userData.finish = mat;
     group.add(m);
   }
+  if (b.lines) group.userData.lines = b.lines.filter((l) => !l.side);
 }
 
 export class Rig {
@@ -27,14 +28,17 @@ export class Rig {
     this.material = material;
     if (!defer) for (const def of PARTS) if (!only || only(def)) this.parts.set(def.id, this.#make(def, material));
   }
-  /** Build in small steps, so that the page can show progress. */
-  static async load(material, onProgress) {
+  /** Build in small steps, so that the page can draw each part that is ready, in the given pose. */
+  static async load(material, pose, onPart) {
     const rig = new Rig(material, { defer: true });
     let last = performance.now();
     for (let i = 0; i < PARTS.length; i++) {
-      rig.parts.set(PARTS[i].id, rig.#make(PARTS[i], material));
-      if (performance.now() - last > 40) {
-        onProgress(i + 1, PARTS.length);
+      Builder.trace = true;
+      const p = rig.#make(PARTS[i], material);
+      Builder.trace = false;
+      rig.parts.set(PARTS[i].id, p);
+      onPart({ name: PARTS[i].name, lines: edges(p, pose), index: i + 1, total: PARTS.length });
+      if (performance.now() - last > 32) {
         await new Promise((r) => setTimeout(r));
         last = performance.now();
       }
@@ -83,6 +87,26 @@ export class Rig {
       d.geo.write(d.path(pose));
     }
   }
+}
+
+/** Edges of a part where it stands in the finished watch, and forgets them. */
+function edges({ def, body, kids }, pose) {
+  const out = [], v = new Vector3();
+  pose.saw ??= sawLift(pose.windingPinion, pose.stem);
+  const take = (g, d) => {
+    place(g, d, pose);
+    g.updateMatrix();
+    const own = g.userData.lines ?? [];
+    delete g.userData.lines;
+    if (d.dynamic) own.push({ finish: d.mat, pts: Float32Array.from(d.dynamic.path(pose).flatMap((p) => [p[0], p[1], 0])) });
+    for (const { finish, pts } of own) {
+      for (let i = 0; i < pts.length; i += 3) v.fromArray(pts, i).applyMatrix4(g.matrix).toArray(pts, i);
+      out.push({ finish, pts });
+    }
+  };
+  take(body, def);
+  for (const k of kids) take(k.g, k.def);
+  return out;
 }
 
 function place(obj, def, pose) {
