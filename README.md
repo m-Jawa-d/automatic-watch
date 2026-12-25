@@ -14,16 +14,22 @@ npm run dev        # then open the address it prints
 
 | Command | What it does |
 |---|---|
+| `npm run phone` | serves it to phones in the same network, with tilt and shake |
 | `npm run build` | makes the finished site in `dist/` |
 | `npm run preview` | serves `dist/` |
-| `npm test` | gear, timing, collision and layout tests (about a minute) |
+| `npm test` | gear, timing, collision and layout tests (one to two minutes) |
 | `npm run shots` | drives the app in headless Chrome, checks it, saves pictures in `shots/` |
 
-To open it on a phone in the same network, use `npm run dev -- --host`.
+On a phone, use `npm run phone` and open the `https` address it prints. Phones only
+share their motion with https pages, and this one signs its own certificate, so the
+phone shows a warning first. An iPhone also asks after you tap
+**Swing it with this phone**.
 
 ## Use it
 
 * **Drag** to turn the watch, **scroll or pinch** to zoom.
+* **Move it quickly** and the rotor swings, as in a hand. Look at the back to see it. It
+  also winds the watch a little, and can start an empty one.
 * **Click the crown** to wind. Its panel also lets you pull it out and set the hands.
 * **Parts** takes the watch apart and lays it out on the mat.
 * **Assemble** puts it together in the real order, then winds and starts it.
@@ -38,11 +44,11 @@ has stopped, wind it and it goes back to the right time.
 
 * `src/spec.js`: every tooth count, position and height, once.
 * `src/core/`: outlines, gears, springs and bevelled solids.
-* `src/mech/`: the mechanism as pure logic: solved escapement, levers, winding, time.
+* `src/mech/`: the mechanism as pure logic: solved escapement, levers, winding, rotor, time.
 * `src/parts/`: the parts.
 * `src/scene/`: finishes, light, mat.
 * `src/modes/`: mat layout, assembly sequence, exploded view.
-* `src/app/`, `src/ui/`: camera, controls, page.
+* `src/app/`, `src/ui/`: camera, hand and phone motion, controls, page.
 
 [RESEARCH.md](RESEARCH.md) has the sources, [PLAN.md](PLAN.md) the numbers and why some changed.
 

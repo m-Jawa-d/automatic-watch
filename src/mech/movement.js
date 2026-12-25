@@ -7,6 +7,7 @@
  * arbor. A lag of whole minutes in the train still shows the right second.
  */
 import { TAU, POWER, LEVER, DEG } from '../spec.js';
+import { stepRotor, joltRotor } from './rotor.js';
 import { trainPose, handsPose, windingPose, rotorPose, REVERSER_PER_RATCHET, nextSeat, CROWN_PER_RATCHET, slidingForSetting, HAND_SECONDS_PER_CROWN_RAD } from './kinematics.js';
 
 const { min, max, abs, exp, floor, round } = Math;
@@ -16,6 +17,7 @@ const HALF_DAY = 43200;
 const CLICK = TAU / 54;
 const smooth = (t) => t * t * t * (t * (6 * t - 15) + 10);
 const wrap = (v, n) => v - n * round(v / n);
+const NONE = { x: 0, y: 0 };
 const clamp01 = (v) => min(1, max(0, v));
 
 export class Movement {
@@ -35,6 +37,8 @@ export class Movement {
     this.crownOut = false;
     this.rotor = -90 * DEG;
     this.rotorSpeed = 0;
+    this.rotorGrip = 0; // the direction in which it is winding now, or 0
+    this.pull = { x: 0, y: 0 }; // gravity along the dial, as the watch is held (mm/s²)
     this.pendingWind = 0; // crown radians still to turn
     this.pendingSet = 0; // hand seconds still to move
     this.catch = null;
@@ -93,9 +97,15 @@ export class Movement {
     this.pendingWind = 0;
     this.rotorSpeed = 0; // or it would wind the spring again
   }
-  /** Angular acceleration on the rotor (rad/s²). A motion sensor or drag handler calls this. */
-  swingRotor(accel, dt) {
-    this.rotorSpeed += accel * dt;
+  /**
+   * What the hand does to the watch, all measured in the plane of the dial.
+   * @param pull gravity as the watch feels it, mm/s²
+   * @param jolt change of the speed of the watch, mm/s
+   * @param spin change of its turning speed about its own centre, rad/s
+   */
+  feel({ pull, jolt, spin }) {
+    this.pull = pull;
+    if (this.enabled) this.rotorSpeed += joltRotor(this.rotor, jolt) - spin;
   }
 
   // --- Simulation -----------------------------------------------------------
@@ -103,7 +113,7 @@ export class Movement {
     const elapsed = max(0, now - this.now);
     this.now = now;
     this.#crown(dt);
-    this.#rotor(dt * this.rate);
+    this.#rotor(dt); // your hand moves in real time, even when the train is shown slowly
     this.#run(elapsed, dt);
     if (this.running && this.rate === 1) this.#catchUp(dt);
     else this.catch = null;
@@ -199,17 +209,27 @@ export class Movement {
   }
   #addWind(ratchetAngle) {
     this.ratchet += ratchetAngle;
-    this.turns = min(FULL_TURNS, this.turns + ratchetAngle / TAU); // beyond full, the bridle slips
+    if (this.enabled) this.turns = min(FULL_TURNS, this.turns + ratchetAngle / TAU); // beyond full, the bridle slips
   }
 
   #rotor(dt) {
-    if (!this.rotorSpeed) return;
-    const steps = max(1, Math.ceil(abs(this.rotorSpeed * dt) / 0.1));
-    for (let i = 0; i < steps; i++) this.turnRotor((this.rotorSpeed * dt) / steps);
-    this.rotorSpeed *= exp(-dt * 0.9);
-    this.rotorSpeed -= Math.sign(this.rotorSpeed) * min(abs(this.rotorSpeed), dt * 0.5);
+    if (!this.enabled) {
+      // Held by the watchmaker.
+      this.rotorSpeed *= exp(-dt * 8);
+      if (abs(this.rotorSpeed) < 0.05) this.rotorSpeed = 0;
+    }
+    const steps = max(1, Math.ceil(dt * 240)), h = dt / steps;
+    for (let i = 0; i < steps; i++) {
+      const v = (this.rotorSpeed = stepRotor(this.rotor, this.rotorSpeed, h, {
+        pull: this.enabled ? this.pull : NONE,
+        grip: this.rotorGrip,
+        spring: this.reserve,
+      }));
+      if (!v) continue;
+      this.rotorGrip = this.turnRotor(v * h) ? Math.sign(v) : 0; // 0: taking up play in the reversers
+    }
   }
-  /** Turn the rotor by an angle. Either direction winds, through one of the reversers. */
+  /** Turn the rotor by an angle. Either direction winds, through one of the reversers. @returns whether it wound */
   turnRotor(d) {
     const a = this.#reversers();
     const seatA = nextSeat(a.qA), seatB = nextSeat(a.qB);
@@ -217,6 +237,7 @@ export class Movement {
     const b = this.#reversers();
     const push = max(0, b.qA - seatA, b.qB - seatB);
     if (push > 0) this.#addWind(push / REVERSER_PER_RATCHET);
+    return push > 0;
   }
   #reversers() {
     const w = windingPose(this.ratchet), r = rotorPose(this.rotor);

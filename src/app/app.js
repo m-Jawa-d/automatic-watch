@@ -4,6 +4,8 @@ import gsap from 'gsap';
 import { World } from './world.js';
 import { CameraRig } from './camera.js';
 import { Quality } from './quality.js';
+import { Hand } from './hand.js';
+import { Phone } from './phone.js';
 import { createClock, loadState, saveState } from './clock.js';
 import { UI, spanText } from '../ui/ui.js';
 import { Movement, FULL_TURNS } from '../mech/movement.js';
@@ -26,6 +28,7 @@ export async function start(onProgress) {
   const cam = new CameraRig(studio.camera, canvas, { reduced });
   const quality = new Quality(studio.renderer, { lite });
   const clock = createClock();
+  const hand = new Hand(), sensor = new Phone();
 
   // --- The movement, picked up where it was left ---------------------------------
   const m = new Movement({ now: clock(), reserve: 0.7 });
@@ -285,7 +288,8 @@ export async function start(onProgress) {
       if (!(await together(t))) return;
       if (k === 'beat') { openUp(true); setRate(0.02); }
     },
-    swing: () => { m.rotorSpeed += (Math.random() < 0.5 ? -1 : 1) * 15 / max(0.1, m.rate) ** 0; if (m.rate < 1) setRate(1); },
+    swing: () => { m.rotorSpeed += (Math.random() < 0.5 ? -1 : 1) * 34; }, // enough to go over the top
+    motion: async () => { ui.askMotion(false); await sensor.ask(); panelChanged(); },
     letDown: () => { m.letDown(); },
   });
 
@@ -326,7 +330,7 @@ export async function start(onProgress) {
     if (!m.enabled) return mode === 'parts' ? 'Taken apart' : 'Being put together';
     if (m.crownOut) return abs(m.pendingSet) > 0 ? 'Setting the hands' : 'Crown out: ready to set';
     if (m.pendingWind > 0 && m.reserve < 1) return 'Winding';
-    if (!m.running) return m.turns > 0.02 ? 'Starting' : 'Stopped: the mainspring is empty. Click the crown to wind it.';
+    if (!m.running) return m.turns > 0.02 ? 'Starting' : 'Stopped: the mainspring has run down. Click the crown or swing the watch to wind it.';
     if (opened) return m.rate < 1 ? `Bridges hidden. Slow motion, ${m.rate === 0.1 ? '1/10' : '1/50'}` : 'Bridges hidden';
     if (m.rate < 1) return `Slow motion, ${m.rate === 0.1 ? '1/10' : '1/50'} of real speed`;
     if (m.catch) return 'Catching up with this device';
@@ -343,6 +347,8 @@ export async function start(onProgress) {
     }
     m.update(dt, clock());
     const busy = draw(dt);
+    m.feel(hand.update(studio.camera, world.rig.root.matrix, real, { quiet: cam.jumped || !m.enabled || (reduced && !!cam.tween), felt: sensor.felt }));
+    cam.jumped = false;
     if (mode === 'assemble') {
       const A = world.assembly, j = A.moving(world.t).at(-1) ?? A.journeys.findLast((q) => q.t0 <= world.t);
       const turning = A.flips.some((f) => world.t > f.t0 && world.t < f.t1);
@@ -405,9 +411,11 @@ export async function start(onProgress) {
   cam.go(view.watch(), 2.4, 'power3.out');
   requestAnimationFrame(loop);
 
+  if (matchMedia('(pointer: coarse)').matches) sensor.begin().then((s) => { ui.askMotion(s === 'ask'); panelChanged(); });
+
   // Hooks for the screenshot and check tools.
   window.__app = {
-    world, cam, m, quality, studio, ui, go, view, step, explodeTo, FULL_TURNS, TAU,
+    world, cam, m, hand, sensor, quality, studio, ui, go, view, step, explodeTo, FULL_TURNS, TAU,
     freeze: (v) => { frozen = v; last = performance.now(); },
     draw, state: () => ({ mode, playing, t: world.t, bench: world.bench, onMat: world.onMat, explode: world.explode, chosen }),
     info: () => ({ ...studio.renderer.info.render, ms: quality.ms, ratio: quality.ratio, shadowEvery: quality.shadowEvery }),

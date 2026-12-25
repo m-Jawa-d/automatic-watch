@@ -58,6 +58,7 @@ export class CameraRig {
   jump(to) {
     this.tween?.kill();
     this.tween = null;
+    this.jumped = true; // nobody moved the watch: the rotor should not feel it
     Object.assign(this.#read(), to);
     this.#write();
     this.controls.update();

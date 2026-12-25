@@ -160,8 +160,20 @@ motion as lifting the movement into it from the back.
   hands to the right minute.
 * Assembly and exploded views are pure functions of one progress value. GSAP only
   drives that value, so every moment can be tested.
-* **Later: shake to wind.** `Movement.swingRotor(acceleration, dt)` turns the rotor and winds the spring.
-  A phone sensor or a drag handler only has to call it.
+* **The rotor is a pendulum** (`src/mech/rotor.js`). Weight 3.03 g, balance point 8.14 mm
+  from the centre, inertia 508 g·mm², measured on the drawn part. Winding holds it back
+  with the torque of the mainspring divided by 135, so it stops a few degrees off
+  the bottom, as real ones do.
+* Seen on screen the watch is about five times life size. Gravity is divided by
+  five to match, which gives 1.5 swings a second instead of 3.5. Life-size timing looked
+  nervous.
+* **Dragging is holding** (`src/app/hand.js`). The picture is the view of someone with the
+  watch in the hand. Down is the bottom of the screen, and each change of speed leaves
+  the rotor behind. The watch swings on a 95 mm arm, which is a bent arm at that scale.
+* **Phones** (`src/app/phone.js`) replace that gravity by what their sensor feels. Its sign
+  differs between phones, so it is compared with the tilt reading, not guessed from
+  the browser name.
+* The rotor keeps real time in slow motion, because the hand that moves it does.
 
 ## 6. Stages
 

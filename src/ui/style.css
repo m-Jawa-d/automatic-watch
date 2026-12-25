@@ -27,6 +27,7 @@ p { margin: 0; }
 /* Top left: what the watch is doing. */
 #state { position: fixed; left: calc(var(--gap) + env(safe-area-inset-left)); top: calc(var(--gap) + env(safe-area-inset-top)); max-width: min(300px, 58vw); pointer-events: none; padding: 9px 14px 10px; background: rgb(22 32 28 / 0.6); border-radius: 12px; }
 #state .time { font-size: 30px; font-weight: 500; line-height: 1.1; font-variant-numeric: tabular-nums; }
+#state .btn { pointer-events: auto; margin: 8px 0 2px; }
 #state .note { color: var(--ink); opacity: 0.86; margin-top: 2px; }
 
 /* Power reserve gauge. */

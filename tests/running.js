@@ -6,8 +6,8 @@ import { poses } from './poses.js';
 export const same = (a, b) => a.part === b.part && !/reverser|rotorBearing/.test(a.part);
 const key = (s) => s.obj.matrixWorld.elements.map((v) => v.toFixed(7)).join();
 
-/** Collision check over some of the pose groups. Split over several files so they run in parallel. */
-export function checkRunning(groups) {
+/** Collision check over some of the pose groups. Split over several files so they run in parallel; `part` of `of` splits one group. */
+export function checkRunning(groups, { part = 0, of = 1 } = {}) {
   describe('no two parts overlap while running', () => {
     let rig, list, rest;
     const all = poses();
@@ -20,7 +20,7 @@ export function checkRunning(groups) {
     });
     for (const g of groups) it(g, () => {
       const bad = new Set();
-      for (const { label, pose } of all.filter((p) => p.label.replace(/ \d+$/, '') === g)) {
+      for (const { label, pose } of all.filter((p) => p.label.replace(/ \d+$/, '') === g).filter((_, i) => i % of === part)) {
         show(pose);
         // Pairs that both stand where they stood in the resting watch were checked there.
         const moved = new Set(list.filter((s) => s.meshes.some((m) => m.geometry.write) || key(s) !== rest.get(s)));

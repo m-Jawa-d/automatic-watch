@@ -347,7 +347,7 @@ export const automatic = [
   },
   {
     id: 'rotor', name: 'Rotor', group: 'Automatic winding', drive: 'rotor',
-    info: 'A heavy half-disc that swings as the wearer moves. It winds the mainspring in both directions.',
+    info: 'A heavy half-disc that swings as the wearer moves. Drag the watch quickly to swing it. It winds the mainspring in both directions.',
     build(b) {
       const half = band(0, 0, 2.0, RO, 180 * DEG, 360 * DEG);
       const web = union(half, circle(0, 0, 2.7)).round(0, 0.8).inter(circle(0, 0, RO)).diff(rotorWindows, circle(0, 0, 1.44));

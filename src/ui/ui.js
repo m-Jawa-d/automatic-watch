@@ -30,7 +30,7 @@ function gauge() {
 export class UI {
   constructor(actions) {
     this.act = actions;
-    this.state = el('<div id="state"><p class="time"></p><p class="note" role="status"></p></div>');
+    this.state = el('<div id="state"><p class="time"></p><p class="note" role="status"></p><button class="btn" hidden>Swing it with this phone</button></div>');
     this.reserve = gauge();
     this.modes = el(`<nav id="modes" aria-label="View">
       <button data-mode="parts" aria-pressed="false">Parts</button><button data-mode="assemble" aria-pressed="false">Assemble</button><button data-mode="inspect" aria-pressed="false">Inspect</button></nav>`);
@@ -39,6 +39,8 @@ export class UI {
     this.modes.addEventListener('click', (e) => { const m = e.target.closest('button')?.dataset.mode; if (m) actions.mode(m); });
     this.time = this.state.querySelector('.time');
     this.note = this.state.querySelector('.note');
+    this.motion = this.state.querySelector('button');
+    this.motion.addEventListener('click', () => actions.motion());
     this.needle = this.reserve.querySelector('#needle');
     this.value = this.reserve.querySelector('.value');
     this.sections = {};
@@ -55,7 +57,7 @@ export class UI {
   #build() {
     this.#add('part', `<div class="head"><div><p class="group"></p><h2></h2></div><button class="close" data-do="closePart" aria-label="Close">×</button></div><p class="info"></p>`);
     this.#add('crownIn', `<div class="head"><h2>Crown pushed in</h2><button class="close" data-do="closeCrown" aria-label="Close">×</button></div>
-      <p>Turn it to wind the mainspring. One turn adds about 3 hours.</p>
+      <p>Turn it to wind the mainspring. One turn adds about 3 hours. Swinging the watch winds it too, slowly.</p>
       <div class="row"><button class="btn main" data-do="wind" data-arg="2">Wind 2 turns</button><button class="btn" data-do="wind" data-arg="14">Wind fully</button></div>
       <div class="row"><button class="btn" data-do="pull">Pull out to set the time</button></div>`);
     this.#add('crownOut', `<div class="head"><h2>Crown pulled out</h2><button class="close" data-do="push" aria-label="Push the crown in">×</button></div>
@@ -87,6 +89,7 @@ export class UI {
     this.shown = key;
     for (const [k, s] of Object.entries(this.sections)) s.hidden = !names.includes(k);
     this.panel.hidden = !names.length;
+    this.askMotion();
     this.act.panelChanged?.();
   }
   part(id) {
@@ -94,6 +97,11 @@ export class UI {
     setText(s.querySelector('.group'), p.group);
     setText(s.querySelector('h2'), p.name);
     setText(s.querySelector('.info'), p.info);
+  }
+  /** iPhones only share their motion after a tap. The button makes way for an open panel. */
+  askMotion(on = this.asking) {
+    this.asking = on;
+    this.motion.hidden = !on || !this.panel.hidden;
   }
   hint(text) {
     setText(this.sections.hint.firstElementChild, text);

@@ -111,6 +111,47 @@ const scenarios = {
     await page.waitForTimeout(900);
     await shot('9-parts-close');
   },
+  async swing({ page, shot, app, check, press, until }) {
+    await page.waitForTimeout(2600);
+    await app('a.cam.jump(a.view.back())');
+    await page.waitForTimeout(1500);
+    const watch = (ms) => app(`return new Promise((done) => { const out = [], t0 = performance.now(); const f = () => { out.push(a.m.rotor * 180 / Math.PI); performance.now() - t0 < ${ms} ? requestAnimationFrame(f) : done(out); }; f(); })`);
+    const rest = await watch(300);
+    check('the rotor hangs still when nobody moves the watch', Math.max(...rest) - Math.min(...rest) < 0.01 && Math.abs(rest[0]) < 15, rest[0]);
+    const drag = async (dx, dy, steps) => {
+      const seen = watch(4500);
+      await page.mouse.move(720, 420);
+      await page.mouse.down();
+      for (let i = 1; i <= steps; i++) { await page.mouse.move(720 + (dx * i) / steps, 420 + (dy * i) / steps); await page.waitForTimeout(12); }
+      await page.mouse.up();
+      return seen;
+    };
+    const turns = await app('return a.m.turns'), sweep = (v) => Math.max(...v) - Math.min(...v);
+    const slow = await drag(-60, 0, 24);
+    check('a gentle drag moves it a little', sweep(slow) > 3 && sweep(slow) < 90, sweep(slow));
+    const fast = await drag(420, 20, 16);
+    check('a quick drag swings it far', sweep(fast) > 60 && sweep(fast) > sweep(slow), sweep(fast));
+    check('it calms down by itself', Math.abs(fast.at(-1) - fast.at(-20)) < 1.5, fast.at(-1) - fast.at(-20));
+    check('swinging winds the spring', (await app('return a.m.turns')) > turns);
+    // A strip of moments during one swing.
+    await app('a.cam.jump(a.view.back())');
+    await page.waitForTimeout(400);
+    await page.mouse.move(720, 420);
+    await page.mouse.down();
+    for (const [x, n] of [[-110, 7], [150, 9], [0, 7]]) { const from = await app('return a.lastX ?? 0'); for (let i = 1; i <= n; i++) { await page.mouse.move(720 + from + ((x - from) * i) / n, 420); await page.waitForTimeout(10); } await app(`a.lastX = ${x}`); }
+    await page.mouse.up();
+    for (let i = 1; i <= 4; i++) await shot(`s${i}-swing`);
+    await page.waitForTimeout(2500);
+    // An empty watch starts when it is shaken.
+    await app('a.m.letDown()');
+    await until('the watch stopped', '!a.m.running');
+    await app('a.cam.jump(a.view.back())');
+    await page.mouse.move(720, 420);
+    await page.mouse.down();
+    for (let i = 0; i < 400 && !(await app('return a.m.running')); i++) await page.mouse.move(720 + 300 * Math.sin(i * 0.55), 420 + 40 * Math.cos(i * 0.55));
+    await page.mouse.up();
+    check('shaking an empty watch starts it', await app('return a.m.running'), await app('return a.m.turns'));
+  },
   async build({ page, shot, app, check, press, until }) {
     await page.waitForTimeout(1500);
     await press('Assemble');
@@ -128,6 +169,16 @@ const scenarios = {
   async phone({ page, shot, press, until, check, app }) {
     await page.waitForTimeout(2600);
     await shot('p1-watch');
+    // The phone is turned on its side in the hand, then shaken.
+    const feel = (beta, gamma, x = 0) => app(`const b = ${beta} * Math.PI / 180, g = ${gamma} * Math.PI / 180;
+      dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 0, beta: ${beta}, gamma: ${gamma} }));
+      dispatchEvent(new DeviceMotionEvent('devicemotion', { accelerationIncludingGravity: { x: -Math.cos(b) * Math.sin(g) * 9.81 + ${x}, y: Math.sin(b) * 9.81, z: Math.cos(b) * Math.cos(g) * 9.81 } }))`);
+    for (let i = 0; i < 90; i++) { await feel(20, 60); await page.waitForTimeout(16); }
+    const tilted = await app('return a.m.rotor * 180 / Math.PI');
+    check('tilting the phone to the right lets the rotor fall to the right', tilted > 45 && tilted < 100, tilted);
+    const before = await app('return a.m.turns');
+    for (let i = 0; i < 90; i++) { await feel(70, 0, 25 * Math.sin(i * 0.35)); await page.waitForTimeout(16); }
+    check('shaking the phone winds the spring', (await app('return a.m.turns')) > before);
     await press('Parts');
     await until('laid out', 'a.world.onMat && a.world.t === 0');
     await page.waitForTimeout(400);
@@ -148,7 +199,13 @@ const scenarios = {
   },
   async sideways({ page, shot, press, until, check, app }) {
     await page.waitForTimeout(2600);
+    // As on an iPhone, which shares its motion only after a tap.
+    const asks = () => page.isVisible('text=Swing it with this phone');
+    await app('a.ui.askMotion(true)');
+    check('the page offers to use the motion of the phone', await asks());
+    check('the offer covers nothing', !(await app(LAYOUT)).over.length);
     await press('Inspect');
+    check('the offer makes way for the panel', !(await asks()));
     await until('pulled apart', 'a.world.explode === 1');
     await page.waitForTimeout(700);
     await shot('q1-inspect');

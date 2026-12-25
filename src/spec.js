@@ -164,3 +164,11 @@ export const SIZE = {
 };
 
 export const POWER = { hours: 40, barrelHoursPerTurn: 8 };
+
+/** The rotor as a pendulum. A test weighs the drawn part and compares. Units: g, mm. */
+export const ROTOR = { mass: 3.034, reach: 8.137, inertia: 508 };
+/** How the watch is held. On screen it is about five times life size, and big things swing slower. */
+export const HOLD = {
+  scale: 5,
+  arm: 95, // mm from the watch to the point it is swung about: a bent arm, at that scale
+};

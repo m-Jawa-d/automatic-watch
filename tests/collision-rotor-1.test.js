@@ -1,2 +1,2 @@
 import { checkRunning } from './running.js';
-checkRunning(['rotor']);
+checkRunning(['rotor'], { part: 0, of: 2 });
