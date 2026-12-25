@@ -156,5 +156,15 @@ export function escapementAt(vib, amplitude = L.amplitude) {
   const local = vib - 2 * n; // -0.5 … 1.5
   const theta = amplitude * sin(PI * local);
   const psi = look(local < 0.5 ? TABLE.up : TABLE.down, theta);
-  return { balance: theta, fork: forkAngle(theta), wheel: TABLE.base + n * PITCH + psi };
+  // Balance and fork are in contact like two gears, so they turn opposite ways.
+  return { balance: -theta, fork: forkAngle(theta), wheel: TABLE.base + n * PITCH + psi };
+}
+
+/** Path of the roller jewel seen from the fork, used to cut the notch and horns. */
+export function jewelPath(from = -70 * DEG, to = 70 * DEG, n = 90) {
+  return Array.from({ length: n + 1 }, (_, i) => {
+    const t = from + ((to - from) * i) / n;
+    const p = [L.forkToBalance - L.jewelRadius * cos(t), L.jewelRadius * sin(t)];
+    return rot(p, -forkAngle(t));
+  });
 }

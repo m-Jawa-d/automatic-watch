@@ -66,9 +66,10 @@ export class Movement {
     if (this.crownOut) return;
     this.crownOut = true;
     this.pendingWind = 0;
-    // Turn the crown to the nearest position where the teeth of the setting wheel line up.
-    const want = slidingForSetting(handsPose(this.handTime).setting);
-    this.align = { from: this.stem, to: this.stem + wrap(want - this.stem, TAU / 14), t: 0 };
+    // Turn the crown to where the teeth of the setting wheel line up: backwards, so that
+    // the one-way teeth slip and the mainspring is not touched.
+    const want = slidingForSetting(handsPose(this.handTime).setting) - this.stem;
+    this.align = { from: this.stem, to: this.stem + want - floor(want / (TAU / 14)) * (TAU / 14), t: 0 };
   }
   pushCrown() {
     if (!this.crownOut) return;

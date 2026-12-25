@@ -25,7 +25,7 @@ No number had to be changed. Four needed care:
    shift, which leaves centre distances unchanged.
 3. **Fourth wheel module.** The fourth wheel must miss the third arbor, so its
    module is held to 0.070.
-4. **Mainspring.** 0.19 mm strip in a 5.2 mm drum gives more than 5 turns between
+4. **Mainspring.** 0.155 mm strip in a 5.2 mm drum gives more than 5 turns between
    "against the wall" and "round the arbor". The strip is thicker than a real one
    so the coils can be seen.
 

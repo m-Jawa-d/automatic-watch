@@ -61,8 +61,9 @@ export class Region {
     const c = cos(t), s = sin(t);
     return this.map(([x, y]) => [x * c - y * s, x * s + y * c]);
   }
-  mirrorY() {
-    return new Region(this.paths.map((p) => toInt(toReal(p).map(([x, y]) => [x, -y]).reverse())));
+  /** Mirror about the Y axis, keeping outlines counter-clockwise. */
+  mirrorX() {
+    return new Region(this.paths.map((p) => toInt(toReal(p).map(([x, y]) => [-x, y]).reverse())));
   }
   area() {
     return this.paths.reduce((a, p) => a + ClipperLib.Clipper.Area(p), 0) / (S * S);
