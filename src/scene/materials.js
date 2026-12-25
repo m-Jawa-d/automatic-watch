@@ -5,7 +5,7 @@
  */
 import { MeshPhysicalMaterial, MeshStandardMaterial, Color, DoubleSide, FrontSide } from 'three';
 
-const PATTERN = { geneva: 1, perlage: 2, sun: 3, circular: 4, snail: 5, linear: 6, round: 7, frost: 8 };
+const PATTERN = { geneva: 1, perlage: 2, sun: 3, circular: 4, snail: 5, linear: 6, round: 7, frost: 8, mat: 9 };
 
 const COMMON = /* glsl */ `
 varying vec3 vMm;
@@ -22,8 +22,8 @@ float grain(float u, float freq, float px) {
   return (noise1(u * freq) - 0.5) * a + (noise1(u * freq * 0.27 + 17.0) - 0.5) * 0.7 * b;
 }
 /* tilt: slope of the surface in local axes. across: local direction in which the micro-grooves vary. */
-void finish(out vec3 tilt, out vec3 across, inout float rough) {
-  tilt = vec3(0.0); across = vec3(1.0, 0.0, 0.0);
+void finish(out vec3 tilt, out vec3 across, inout float rough, out float fade) {
+  tilt = vec3(0.0); across = vec3(1.0, 0.0, 0.0); fade = 1.0;
   vec2 p = vMm.xy;
   float px = max(length(fwidth(vMm)) * 0.75, 1e-5);
 #if FINISH == 1
@@ -46,7 +46,8 @@ void finish(out vec3 tilt, out vec3 across, inout float rough) {
     if (length(p - q) < r && o > best) { best = o; c = q; }
   }
   vec2 v = p - c; float l = length(v) + 1e-4; vec2 e = v / l;
-  float k = 1.0 - smoothstep(0.2, 0.75, px / pitch);
+  float k = 1.0 - smoothstep(0.035, 0.2, px / pitch);
+  fade = mix(0.25, 1.0, k);
   tilt = vec3(e * ((l / r - 0.5) * 0.02 + grain(l, 26.0, px) * 0.15) * k, 0.0);
   across = vec3(e, 0.0);
   rough += mix(0.10, smoothstep(0.86, 1.0, l / r) * 0.10, k);
@@ -77,8 +78,19 @@ void finish(out vec3 tilt, out vec3 across, inout float rough) {
 #elif FINISH == 8
   float k = 1.0 - smoothstep(0.02, 0.09, px);
   tilt = vec3((noise2(p * 26.0) - 0.5), (noise2(p * 26.0 + 41.0) - 0.5), 0.0) * 0.10 * k;
+#elif FINISH == 9
+  float k = 1.0 - smoothstep(0.03, 0.14, px);
+  tilt = vec3((noise2(p * 9.0) - 0.5), (noise2(p * 9.0 + 41.0) - 0.5), 0.0) * 0.12 * k;
 #endif
 }
+#if FINISH == 9
+/* Printed lines: every 5 mm, stronger every 50 mm. */
+float lines(vec2 p, float step, float w) {
+  vec2 px = fwidth(p) * 0.75 + 1e-6, d = abs(fract(p / step - 0.5) - 0.5) * step;
+  vec2 a = (1.0 - smoothstep(vec2(w) - px, vec2(w) + px, d)) * min(vec2(1.0), w / px);
+  return max(a.x, a.y);
+}
+#endif
 `;
 
 function decorate(m, pattern, { angle = 0, snail = 2.6, anisotropy = 0 } = {}) {
@@ -90,8 +102,17 @@ function decorate(m, pattern, { angle = 0, snail = 2.6, anisotropy = 0 } = {}) {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMm = position;\nvFace = normal;');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>\n${COMMON}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        #if FINISH == 9
+          diffuseColor.rgb *= 0.94 + 0.12 * noise2(vMm.xy * 0.13);
+          if (vFace.z > 0.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.50, 0.44), max(lines(vMm.xy, 5.0, 0.03) * 0.13, lines(vMm.xy, 50.0, 0.06) * 0.24));
+        #endif`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        vec3 fTilt, fAcross; finish(fTilt, fAcross, roughnessFactor);`)
+        vec3 fTilt, fAcross; float fFade; finish(fTilt, fAcross, roughnessFactor, fFade);
+        #if FINISH != 7
+          // These patterns belong to flat faces, not to the walls between them.
+          fTilt *= smoothstep(0.3, 0.7, abs(vFace.z));
+        #endif`)
       .replace('#include <normal_fragment_begin>', `
         float faceDirection = gl_FrontFacing ? 1.0 : -1.0;
         vec3 normal = normalize(vNormal);
@@ -109,7 +130,9 @@ function decorate(m, pattern, { angle = 0, snail = 2.6, anisotropy = 0 } = {}) {
       .replace('#include <normal_fragment_maps>', '');
     if (anisotropy) s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
         material.anisotropyT = tbn[0];
-        material.anisotropyB = tbn[1];`);
+        material.anisotropyB = tbn[1];
+        material.anisotropy *= fFade;
+        material.alphaT = mix(pow2(material.roughness), 1.0, pow2(material.anisotropy));`);
   };
   m.customProgramCacheKey = () => `${pattern}|${angle}|${snail}|${anisotropy}`;
   return m;
@@ -120,10 +143,11 @@ const STEEL = '#cfd2d8', RHODIUM = '#d6d8dd', GOLD = '#eebb62', BRASS = '#e3b565
 
 /** Finish name → recipe. `p` pattern, `a` anisotropy, others are material settings. */
 const RECIPES = {
-  plate: { ...metal('#b4b7bd', 0.37), p: 'perlage', a: 0.65 },
+  plate: { ...metal('#b4b7bd', 0.37), p: 'perlage', a: 0.58 },
   plateSide: metal('#8f9197', 0.42),
   plateBevel: metal(RHODIUM, 0.12),
   geneva: { ...metal(RHODIUM, 0.3), p: 'geneva', a: 0.5, angle: Math.PI / 4 },
+  bridgeUnder: { ...metal('#b9bcc2', 0.34), p: 'linear', a: 0.5 },
   bridgeSide: metal('#a5a8ae', 0.36),
   bevel: metal('#eceef2', 0.07),
   steelPolished: metal(STEEL, 0.13),
@@ -152,8 +176,13 @@ const RECIPES = {
   caseInner: metal('#9a9da3', 0.4),
   rehaut: { ...metal('#c9ccd2', 0.24), p: 'round', a: 0.5 },
   gasket: { color: '#17181a', roughness: 0.75, metalness: 0 },
+  mat: { color: '#2c4037', roughness: 0.86, metalness: 0, p: 'mat' },
+  matSide: { color: '#22332c', roughness: 0.9, metalness: 0 },
+  holder: { ...metal('#777b80', 0.34), p: 'round', a: 0.5 },
   crystal: { color: '#ffffff', roughness: 0.02, metalness: 0, glass: true },
 };
+
+export const PATTERNED = new Set(Object.keys(RECIPES).filter((k) => RECIPES[k].p));
 
 export class Materials {
   #cache = new Map();

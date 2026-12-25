@@ -91,6 +91,7 @@ export class Movement {
   letDown() {
     this.turns = 0;
     this.pendingWind = 0;
+    this.rotorSpeed = 0; // or it would wind the spring again
   }
   /** Angular acceleration on the rotor (rad/s²). A motion sensor or drag handler calls this. */
   swingRotor(accel, dt) {
@@ -102,7 +103,7 @@ export class Movement {
     const elapsed = max(0, now - this.now);
     this.now = now;
     this.#crown(dt);
-    this.#rotor(dt);
+    this.#rotor(dt * this.rate);
     this.#run(elapsed, dt);
     if (this.running && this.rate === 1) this.#catchUp(dt);
     else this.catch = null;

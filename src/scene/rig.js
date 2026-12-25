@@ -19,15 +19,27 @@ function meshes(build, group, material) {
 
 export class Rig {
   /** @param material finish name → three material */
-  constructor(material, { only } = {}) {
+  constructor(material, { only, defer = false } = {}) {
     this.root = new Group();
     this.root.name = 'watch';
     this.parts = new Map();
     this.dynamic = [];
-    for (const def of PARTS) {
-      if (only && !only(def)) continue;
-      this.parts.set(def.id, this.#make(def, material));
+    this.material = material;
+    if (!defer) for (const def of PARTS) if (!only || only(def)) this.parts.set(def.id, this.#make(def, material));
+  }
+  /** Build in small steps, so that the page can show progress. */
+  static async load(material, onProgress) {
+    const rig = new Rig(material, { defer: true });
+    let last = performance.now();
+    for (let i = 0; i < PARTS.length; i++) {
+      rig.parts.set(PARTS[i].id, rig.#make(PARTS[i], material));
+      if (performance.now() - last > 40) {
+        onProgress(i + 1, PARTS.length);
+        await new Promise((r) => setTimeout(r));
+        last = performance.now();
+      }
     }
+    return rig;
   }
 
   #make(def, material) {

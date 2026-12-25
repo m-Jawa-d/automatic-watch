@@ -53,8 +53,8 @@ export const mainPlate = {
     const common = [...jewelHoles, hub(B, 0.52), settingPocket, Y.rects.pinions, stemSlots, ...holes(Y.DIAL_FEET, 0.33)];
     const floor = floorOutline();
     const posts = [hub(M, 0.55), ...Y.COVER_FEET.map((p) => hub(p, 0.55))];
-    b.prism(floor.diff(...common, recess, ...holes([...Y.COVER_FEET], 0.2)), Z.recess[0], 0, { ...o, bt: 0.09 });
-    b.prism(floor.diff(...common, circle(...KEYLESS.jumperScrew, 0.24)), Z.floor[0], Z.floor[1], { ...o, bb: 0.05 });
+    b.prism(floor.diff(...common, recess, ...holes([...Y.COVER_FEET], 0.2)), Z.recess[0] - 0.01, 0, { ...o, bt: 0.09 });
+    b.prism(floor.diff(...common, circle(...KEYLESS.jumperScrew, 0.24)), Z.floor[0], Z.floor[1], o);
 
     // Rim and the block that carries the stem.
     const channel = rect(10, -0.62, 16, 0.62);
@@ -64,8 +64,8 @@ export const mainPlate = {
     const solid = union(rim, block).diff(Y.pocket(-3.09, -0.9), Y.rects.pinions).round(0.12, 0.3).diff(Y.rects.pinions);
     const screwHoles = [...holes([...Y.TRAIN_SCREWS, ...Y.BARREL_SCREWS], 0.32), circle(...Y.COCK_SCREW, 0.32), ...holes(Y.COCK_PINS, 0.23), ...holes(Y.CLAMPS, 0.24)];
     b.prism(solid.diff(...screwHoles), -3.09, -2.9, { ...o, bb: 0.05 });
-    b.prism(solid.diff(...screwHoles, channel, tip), -2.9, -1.6, o);
-    b.prism(solid.diff(stemSlots, ...screwHoles), -1.6, -0.9, { ...o, bottom: 'plateSide' });
+    b.prism(solid.diff(...screwHoles, channel, tip), -2.905, -1.595, o);
+    b.prism(solid.diff(stemSlots, ...screwHoles), -1.6, -0.89, { ...o, bottom: 'plateSide' });
 
     // Pillars: pallet bridge, banking pins.
     for (const p of Y.PALLET_FEET) b.prism(hub(p, 0.6).diff(hub(p, 0.215)), -1.84, -0.9, { ...o, bb: 0.03 });
@@ -103,7 +103,7 @@ const bridgeFinish = { mat: 'geneva', bottom: 'plateSide', top: 'plateSide', sid
 function bridge(b, region, [z0, z1], { through = [], sinks = [], head = 0.3, bevel = 0.13, seatHoles = [] }) {
   const zs = z0 + head + 0.02;
   b.prism(region.diff(...through, ...sinks), z0, zs, { ...bridgeFinish, bottom: 'geneva', bb: bevel });
-  b.prism(region.diff(...through, ...seatHoles), zs, z1, { ...bridgeFinish, bottom: 'geneva' });
+  b.prism(region.diff(...through, ...seatHoles), zs, z1, { ...bridgeFinish, top: 'bridgeUnder', bottom: 'geneva' });
 }
 const spots = (list, s) => ({ sinks: holes(list, s.r + 0.035), seatHoles: holes(list, s.s + 0.02) });
 

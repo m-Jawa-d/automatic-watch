@@ -213,6 +213,18 @@ export class Assembly {
     this.time = NaN;
   }
 
+  /** Hands and rotor lie straight on the mat, whatever angle they stopped at. `was` and `now` are poses. */
+  straighten(was, now) {
+    for (const id of ['hourHand', 'minuteHand', 'secondsHand', 'rotor']) {
+      const { drive, home = [0, 0] } = PART[id], it = this.items.get(id);
+      it.rest ??= { q: it.q.clone(), centre: it.centre.clone() };
+      const d = now[drive] - was[drive], c = it.rest.centre, x = c.x - home[0], y = c.y - home[1];
+      it.centre.set(home[0] + x * Math.cos(d) - y * Math.sin(d), home[1] + x * Math.sin(d) + y * Math.cos(d), c.z);
+      it.q = it.rest.q.clone().multiply(new Quaternion().setFromAxisAngle(ZA, -d));
+    }
+    this.time = NaN;
+  }
+
   /** Transform of the movement holder's load: watch coordinates → mat frame. */
   work(t, out = new Matrix4()) {
     let seat = 'A', turn = null;
