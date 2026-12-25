@@ -238,7 +238,7 @@ tests/              unit tests
 tools/              browser checks and picture makers
 public/             icons, web manifest, preview picture
 docs/               pictures for this page
-shots/              pictures from the last run of npm run shots
+shots/              pictures from the last run of npm run shots (made on your computer, not in git)
 ```
 
 It is plain JavaScript modules and CSS, without a UI framework. It uses
