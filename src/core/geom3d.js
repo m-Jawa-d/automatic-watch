@@ -19,6 +19,27 @@ class Channel {
   }
 }
 
+/**
+ * Rounding leaves edges of about 0.002 mm where two almost straight pieces meet.
+ * As walls they are thinner than a pixel and show as dashes, so each becomes one point.
+ */
+function tidy(p) {
+  const n = p.length;
+  if (n < 12) return p;
+  const dir = (i) => { const a = p[(i + n) % n], b = p[(i + 1) % n]; const x = b[0] - a[0], y = b[1] - a[1], l = hypot(x, y) || 1e-12; return [x / l, y / l, l]; };
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const e = dir(i), a = dir(i - 1), b = dir(i + 1);
+    const thin = e[2] < 0.003 && a[2] > 4 * e[2] && b[2] > 4 * e[2] && a[0] * b[0] + a[1] * b[1] > 0.98;
+    if (!thin) { out.push(p[i]); continue; }
+    const q = p[(i + 1) % n], m = [(p[i][0] + q[0]) / 2, (p[i][1] + q[1]) / 2];
+    out.push(m);
+    if (i === n - 1) out.shift();
+    i++;
+  }
+  return out;
+}
+
 /** Per-corner normals and inward mitre vectors of a closed contour (material on the left). */
 function contourFrame(p) {
   const n = p.length;
@@ -58,7 +79,7 @@ export class Builder {
     const { mat, top = mat, bottom = top, side = mat, bevel = side, bt = 0, bb = 0, warp } = o;
     const start = warp ? this.#mark() : null;
     for (const { outer, holes } of region.shapes()) {
-      const contours = [outer, ...holes].map((pts) => ({ pts, f: contourFrame(pts) }));
+      const contours = [outer, ...holes].map(tidy).map((pts) => ({ pts, f: contourFrame(pts) }));
       const wall = this.ch(side);
       const [tt, dt] = insetAll(contours, bt), [bbt, db] = bb === bt ? [tt, dt] : insetAll(contours, bb);
       contours.forEach(({ pts, f }, i) => {

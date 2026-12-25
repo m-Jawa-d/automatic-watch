@@ -68,10 +68,10 @@ export class UI {
       <div class="choice" role="group" aria-label="Speed"><button data-do="pace" data-arg="1" aria-pressed="true">1×</button><button data-do="pace" data-arg="2" aria-pressed="false">2×</button><button data-do="pace" data-arg="4" aria-pressed="false">4×</button></div>`,
       (s) => { s.querySelector('input').addEventListener('input', (e) => this.act.scrub(+e.target.value)); });
     this.#add('inspect', `<label class="field" style="margin-top:0"><span>Pull apart <output></output></span><input type="range" min="0" max="1" step="0.001" value="0"></label>
-      <p class="legend">Speed</p>
-      <div class="choice" role="group" aria-label="Speed"><button data-do="rate" data-arg="1" aria-pressed="true">Real time</button><button data-do="rate" data-arg="0.1" aria-pressed="false">1/10</button><button data-do="rate" data-arg="0.02" aria-pressed="false">1/50</button></div>
-      <p class="legend">Look at</p>
-      <div class="row" style="margin-top:4px"><button class="btn" data-do="look" data-arg="front">Dial</button><button class="btn" data-do="look" data-arg="back">Back</button><button class="btn" data-do="look" data-arg="beat">Escapement</button></div>
+      <div class="line"><p class="legend">Speed</p>
+      <div class="choice" role="group" aria-label="Speed"><button data-do="rate" data-arg="1" aria-pressed="true">Real time</button><button data-do="rate" data-arg="0.1" aria-pressed="false">1/10</button><button data-do="rate" data-arg="0.02" aria-pressed="false">1/50</button></div></div>
+      <div class="line"><p class="legend">Look at</p>
+      <div class="row" style="margin-top:4px"><button class="btn" data-do="look" data-arg="front">Dial</button><button class="btn" data-do="look" data-arg="back">Back</button><button class="btn" data-do="look" data-arg="beat">Escapement</button></div></div>
       <div class="row"><button class="btn" data-do="swing">Swing the rotor</button><button class="btn" data-do="letDown">Unwind the spring</button></div>`,
       (s) => { s.querySelector('input').addEventListener('input', (e) => this.act.explode(+e.target.value)); });
     this.#add('hint', '<p class="quiet"></p>');

@@ -174,7 +174,7 @@ export const exterior = [
     info: 'The polished ring that holds the crystal. Its inner slope frames the dial.',
     build: (b) => b.lathe([
       [14.75, 1.94, 'rehaut'], [15.72, 3.36, 'casePolished'], [15.8, 3.45], [16.2, 3.45], [16.2, 4.24, 'casePolished'], [16.36, 4.38, 'casePolished'], [16.95, 4.4, 'casePolished'],
-      [18.9, 3.1, 'casePolished'], [19.35, 2.2, 'casePolished'], [19.35, 1.52, 'caseInner'], [19.25, 1.44], [15.26, 1.44], [15.26, 1.94],
+      [18.9, 3.1, 'casePolished'], [19.35, 2.45, 'casePolished'], [19.35, 1.52, 'caseInner'], [19.25, 1.44], [15.26, 1.44], [15.26, 1.94],
     ], { mat: 'caseInner', segs: 240 }),
   },
   {
@@ -199,7 +199,7 @@ export const exterior = [
       b.axial((q) => {
         const flutes = poly(gearPoints({ z: 32, m: 0.186, ha: 0.55, hf: 0.65, slack: 0.5, steps: 3 })).round(0.03, 0.03);
         q.prism(flutes.diff(circle(0, 0, 2.0)), 20.55, 23.35, { mat: 'casePolished', bt: 0.22, bb: 0.18 });
-        q.lathe([[2.01, 22.7], [2.7, 23.2], [2.7, 23.36], [2.35, 23.72], [1.9, 23.86], [0, 23.95], [0, 23.1], [0.42, 23.1], [0.42, 22.25], [0.7, 22.25], [0.7, 22.7]], { mat: 'casePolished' });
+        q.lathe([[2.01, 22.7], [2.7, 23.2], [2.7, 23.36], ...Array.from({ length: 13 }, (_, i) => { const r = 2.42 * (1 - i / 12); return [r, 23.95 - 0.27 * (r / 2.42) ** 2.6]; }), [0, 23.1], [0.42, 23.1], [0.42, 22.25], [0.7, 22.25], [0.7, 22.7]], { mat: 'casePolished' });
       });
     },
   },

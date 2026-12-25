@@ -102,7 +102,7 @@ export function createStudio(canvas, { quality }) {
     s.right = s.top = r;
     s.near = r * 0.4;
     s.far = r * 5;
-    key.shadow.normalBias = 0.02 + (3.2 * r) / key.shadow.mapSize.x;
+    key.shadow.normalBias = 0.03 + (5 * r) / key.shadow.mapSize.x;
     s.updateProjectionMatrix();
   };
   /** Turn the studio with the camera. */

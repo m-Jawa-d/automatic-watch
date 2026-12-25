@@ -9,10 +9,12 @@ export const boxOf = (s) => {
   return new Box3().copy(s.shape.box).applyMatrix4(s.obj.matrixWorld);
 };
 /** Checks share k of n of all assembly journeys against everything else on the bench. */
-export function checkJourneys(k, n) {
+/** Three different moments at which the watch may have been taken apart. */
+const STOPS = [undefined, { now: 71234.625, rotor: 0, ratchet: 3.31, stem: 0.21 }, { now: 13507.125, rotor: 2.2, ratchet: 11.87, stem: 0.4 }];
+export function checkJourneys(k, n, stop = 0) {
   let B;
-  beforeAll(() => { B = makeBench(); });
-  it(`assembly journeys, part ${k + 1} of ${n}: nothing touches a moving part`, () => {
+  beforeAll(() => { B = makeBench({ stop: STOPS[stop] }); });
+  it(`assembly journeys, stop ${stop + 1}, part ${k + 1} of ${n}: nothing touches a moving part`, () => {
     const { assembly: A, show } = B, all = [...B.list, ...B.bench], bad = new Set();
     A.journeys.forEach((j, i) => {
       if (i % n !== k) return;

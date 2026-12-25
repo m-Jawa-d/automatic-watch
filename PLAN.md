@@ -31,7 +31,22 @@ No number had to be changed. Four needed care:
 
 Added numbers: escape wheel spans 3½ tooth spaces; lift angle 50°; automatic
 ratio 135 rotor turns per ratchet turn (textbooks: 110–180); crown 2.57 turns
-per ratchet turn.
+per ratchet turn. 25 jewels: 18 in the bridges and plate, 4 in the shock settings,
+2 pallet stones and the roller jewel.
+
+Changed while building, each because a collision test failed:
+
+* Reduction → driving pinion: module 0.10 → 0.12. The larger distance keeps the
+  reduction wheel off the arbor of the driving wheel.
+* Crown wheel and ratchet wheel: profile shift 0 → ±0.45. The ratchet wheel meshes
+  with two pinions, so one shift must suit both.
+* 8-leaf pinions: addendum 0.88 instead of 1, or their leaves come to a point and
+  cut into the wheel.
+* Bridge screws moved from radius 14.05 to 13.86, so their recesses stay inside the
+  bevelled edge.
+* Setting lever, yoke and jumper are solved from contact, like the escapement.
+* The rotor bearing goes onto its post before the rotor. It cannot enter the rotor
+  from the back.
 
 ## 2. Gear layout
 
@@ -48,7 +63,9 @@ per ratchet turn.
 | S setting | 5.350, 0 | setting wheel 20 (.125) |
 | M minute | 2.371, −1.838 | minute wheel 36 (.125), minute pinion 10 (.12) |
 | Stem | y 0, z −2.25 | winding pinion 14 (.2), sliding pinion 14 (.125) |
-| Auto | upper left | rotor gear 36, two reversers 30/8, reduction 60/10, driving 40/10 |
+| RA, RB reversers | −1.803, 2.764 and −4.409, 1.278 | outer 30 (.1), pinion 8 (.09); driven by the rotor gear 36 (.1) |
+| L reduction | −4.427, 4.338 | wheel 60 (.09), pinion 10 (.12) |
+| D driving | −1.829, 5.838 | wheel 40 (.12), pinion 10 (.145) on the ratchet wheel |
 
 E, P and W are in a straight line, as the drafting method requires.
 
@@ -107,23 +124,27 @@ minute-work cover, dial support, case tube, casing clamps.
 
 ## 4. Assembly order
 
-1. Main plate, dial side up: pinions, stem, setting lever, yoke, yoke spring,
-   jumper, screw.
-2. Turn over: center wheel, barrel, third, escape, fourth, train bridge, screws,
-   barrel bridge, screws.
-3. Crown wheel, click and spring, ratchet wheel, screws.
+0. On the mat: jewels into plate and bridges, barrel closed, roller on the balance,
+   regulator and stud carrier on the cock, markers on the dial, crystals into bezel
+   and caseback.
+1. Main plate, dial side up: winding and sliding pinion, stem, yoke, setting lever,
+   yoke spring, jumper and screw, setting wheel.
+2. Turn over: center wheel, barrel, third, escape, fourth, train bridge, barrel
+   bridge, screws.
+3. Crown wheel, click spring, click, ratchet wheel, screws.
 4. Pallet fork, pallet bridge, screws. Balance, hairspring, cock, screw.
 5. Automatic lower bridge, driving, reduction and reversing wheels, upper bridge,
    screws.
-6. Turn over: cannon pinion, setting wheel, minute wheel, hour wheel, cover,
-   dial support, dial, hands.
-7. Release the stem, case the movement, refit stem and crown, clamps.
-8. Rotor and screw, gasket, caseback. Turn dial up. The crown winds the spring and
-   the watch starts.
+6. Turn over: cannon pinion, minute wheel, hour wheel, cover, dial support, dial,
+   seconds, hour and minute hand.
+7. Release the stem and draw it out. Middle case, crown tube, bezel.
+8. Turn over: clamps, stem, crown gasket, crown, rotor bearing, rotor, screw,
+   gasket, caseback. Turn dial up. The crown winds the spring and the watch starts.
 
 Two orders differ from the reference sheets because of this layout. The barrel
 goes in before the train bridge, since that bridge reaches over it. The rotor
-goes on after casing.
+goes on after casing. The case is lowered over the movement, which is the same
+motion as lifting the movement into it from the back.
 
 ## 5. Software design
 
@@ -139,7 +160,7 @@ goes on after casing.
   hands to the right minute.
 * Assembly and exploded views are pure functions of one progress value. GSAP only
   drives that value, so every moment can be tested.
-* **Later: shake to wind.** `Winding.swingRotor()` takes an angular acceleration.
+* **Later: shake to wind.** `Movement.swingRotor(acceleration, dt)` turns the rotor and winds the spring.
   A phone sensor or a drag handler only has to call it.
 
 ## 6. Stages
@@ -156,4 +177,8 @@ After each: automated tests, screenshots, fixes, commit.
   overlap and must stay within a hair of touching.
 * Escapement: 40 vibrations per turn, locked between impulses, no overlap.
 * Whole-watch collision: real triangle meshes, every pair of parts, in many
-  running positions, along every assembly path and through the exploded view.
+  running positions, along every assembly path (from three stopping points) and
+  through the exploded view. A control case with a wrong path must be caught.
+* Every flat face is covered exactly once by its triangles.
+* The mat: no parts or labels overlap, on wide and narrow screens.
+* In a real browser with real clicks: `npm run shots`.

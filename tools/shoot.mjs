@@ -13,8 +13,27 @@ import { mkdirSync } from 'node:fs';
 
 const DESK = { viewport: { width: 1440, height: 900 } };
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true };
+const SIDEWAYS = { ...PHONE, viewport: { width: 667, height: 375 } };
 const out = 'shots';
 mkdirSync(out, { recursive: true });
+
+/** Runs in the page: area of the picture taken by the parts, and overlaps between the boxes on top of it. */
+const LAYOUT = `
+  const v = a.studio.camera.position.clone(), b = [1e9, 1e9, -1e9, -1e9];
+  for (const p of a.world.rig.parts.values()) p.node.traverse((o) => {
+    const q = o.isMesh && o.geometry.attributes.position;
+    for (let i = 0; q && i < q.count; i += 5) {
+      v.fromBufferAttribute(q, i).applyMatrix4(o.matrixWorld).project(a.studio.camera);
+      const x = (v.x + 1) / 2 * innerWidth, y = (1 - v.y) / 2 * innerHeight;
+      b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], y);
+    }
+  });
+  const box = Object.fromEntries(['state', 'reserve', 'panel', 'modes'].map((k) => [k, document.getElementById(k).getBoundingClientRect()]));
+  const cut = (p, q) => p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom;
+  const names = Object.keys(box), over = [];
+  names.forEach((m, i) => names.slice(i + 1).forEach((n) => cut(box[m], box[n]) && over.push(m + '/' + n)));
+  const parts = { left: b[0], top: b[1], right: b[2], bottom: b[3] };
+  return { over, hidden: cut(parts, box.panel) || cut(parts, box.modes), out: b[0] < 0 || b[1] < 0 || b[2] > innerWidth || b[3] > innerHeight, b };`;
 
 const scenarios = {
   async crown({ page, shot, app, check, press, until }) {
@@ -48,6 +67,8 @@ const scenarios = {
     await until('pulled apart', 'a.world.explode === 1');
     await page.waitForTimeout(500);
     await shot('3-inspect');
+    const L = await app(LAYOUT);
+    check('the exploded watch is fully visible', !L.hidden && !L.out && !L.over.length, [L.b, L.over]);
     const hit = await app('const p = a.world.centreOf("ratchetWheel").project(a.studio.camera); return [(p.x+1)/2*innerWidth, (1-p.y)/2*innerHeight]');
     await page.mouse.click(...hit);
     await page.waitForTimeout(300);
@@ -120,7 +141,25 @@ const scenarios = {
     await until('pulled apart', 'a.world.explode === 1', 20000);
     await page.waitForTimeout(700);
     await shot('p4-inspect');
+    const L = await app(LAYOUT);
+    check('no box covers another', !L.over.length, L.over);
+    check('the exploded watch is fully visible', !L.hidden && !L.out, L.b);
     check('the page does not scroll sideways', await app('return document.documentElement.scrollWidth <= innerWidth'));
+  },
+  async sideways({ page, shot, press, until, check, app }) {
+    await page.waitForTimeout(2600);
+    await press('Inspect');
+    await until('pulled apart', 'a.world.explode === 1');
+    await page.waitForTimeout(700);
+    await shot('q1-inspect');
+    const L = await app(LAYOUT);
+    check('no box covers another', !L.over.length, L.over);
+    check('the exploded watch is fully visible', !L.hidden && !L.out, L.b);
+    await press('Assemble');
+    await until('assembly runs', 'a.state().playing');
+    await page.waitForTimeout(2500);
+    await shot('q2-assemble');
+    check('no box covers another during assembly', !(await app(LAYOUT)).over.length);
   },
 };
 
@@ -131,7 +170,7 @@ const url = server.resolvedUrls.local[0];
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 let bad = 0;
 async function run(name) {
-  const ctx = await browser.newContext(name === 'phone' ? PHONE : DESK);
+  const ctx = await browser.newContext({ phone: PHONE, sideways: SIDEWAYS }[name] ?? DESK);
   const page = await ctx.newPage();
   const log = [];
   const check = (what, ok, value) => { if (!ok) bad++; log.push(`  ${ok ? '✓' : '✗'} ${what}${value !== undefined && !ok ? ` (${value})` : ''}`); };

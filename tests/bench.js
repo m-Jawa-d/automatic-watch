@@ -8,7 +8,7 @@ import { PARTS } from '../src/parts/index.js';
 import { makeBenchMeshes } from '../src/scene/bench.js';
 import { MeshBasicMaterial } from 'three';
 
-export function makeBench({ aspect = 1.6, text = 2.3, maxWidth } = {}) {
+export function makeBench({ aspect = 1.6, text = 2.3, maxWidth, stop } = {}) {
   const rig = makeRig();
   const m = new Movement({ now: 36576, reserve: 0 });
   const pose = m.pose();
@@ -17,6 +17,16 @@ export function makeBench({ aspect = 1.6, text = 2.3, maxWidth } = {}) {
   const sizes = new Map([...rest].map(([id, r]) => [id, { w: r.box.max.x - r.box.min.x, h: r.box.max.y - r.box.min.y }]));
   const layout = layoutMat({ defs: PARTS, sizes, aspect, text, maxWidth });
   const assembly = new Assembly(rest, layout);
+  if (stop) {
+    // The watch was stopped somewhere else: other gear, crown and rotor angles.
+    const n = new Movement({ now: stop.now, reserve: 0 });
+    n.rotor = stop.rotor;
+    n.ratchet = stop.ratchet;
+    n.stem = n.pose().windingPinion + stop.stem;
+    const other = n.pose();
+    rig.apply(other);
+    assembly.straighten(pose, other);
+  }
   const show = (t, only) => {
     assembly.begin(t);
     for (const [id, p] of rig.parts) {

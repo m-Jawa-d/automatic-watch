@@ -52,7 +52,7 @@ export async function start(onProgress) {
   // --- Views -----------------------------------------------------------------------
   const size = () => ({ w: innerWidth, h: innerHeight });
   const narrow = () => size().w / size().h < 0.8;
-  const small = () => size().w <= 820;
+  const small = () => size().w <= 820 && size().h > 520; // the panel sits below the watch
   const view = {
     watch: () => ({ x: 0, y: 0, z: 0, az: -16, el: 9, dist: cam.fit(narrow() ? 47 : 54, 50, 0.94, small() ? 0.92 : 0.8) }),
     parts: () => {
@@ -64,13 +64,13 @@ export async function start(onProgress) {
     },
     bench: () => {
       const L = world.layout, A = world.assembly;
-      if (A.stage(world.t).wide) return { x: 0, y: 0, z: 0, az: 0, el: 62, dist: cam.fit(L.width, L.height, 0.97, 0.86) * 1.02 };
+      if (A.stage(world.t).wide) return { x: 0, y: 0, z: 0, az: 0, el: 62, dist: cam.fit(L.width, L.height, 0.97, 0.86) * 1.07 };
       return { x: L.holder.x, y: 9, z: -L.holder.y, az: -14, el: 40, dist: cam.fit(narrow() ? 58 : 74, narrow() ? 50 : 60, 0.95, 0.9) };
     },
     apart: (e = 1) => {
       const len = DEPTH.front - DEPTH.back;
       const v = narrow()
-        ? { az: -28, el: 15, dist: cam.fit(56, len * 1.0, 0.95, 0.98) }
+        ? { az: -28, el: 15, dist: cam.fit(56, len * 1.04, 0.95, 0.98) }
         : { az: 55, el: 14, dist: cam.fit(len * 0.84 + 40, 66, 0.96, 0.78) };
       return { x: 0, y: 0, z: 0, ...v, dist: view.watch().dist + (v.dist - view.watch().dist) * e };
     },
@@ -78,11 +78,12 @@ export async function start(onProgress) {
     back: () => ({ ...view.watch(), az: 168, el: 7 }),
     beat: () => ({ x: -5.2, y: -4, z: -1.8, az: 190, el: 16, dist: cam.fit(12.5, 11.5) }),
   };
-  const objectMode = () => cam.mode('object', { near: 14, far: 520, bounds: { x: 60, y: 60, z: 60 } });
-  const tableMode = () => { const L = world.layout; cam.mode('table', { near: 22, far: 700, bounds: { x: L.width / 2, y0: 0, y1: 24, z: L.height / 2 } }); };
+  const objectMode = () => cam.mode('object', { near: 14, far: 1200, bounds: { x: 60, y: 60, z: 60 } });
+  const tableMode = () => { const L = world.layout; cam.mode('table', { near: 22, far: 1400, bounds: { x: L.width / 2, y0: 0, y1: 24, z: L.height / 2 } }); };
 
   function resize(first) {
     const { w, h } = size();
+    seen = '';
     studio.renderer.setPixelRatio(quality.ratio);
     studio.renderer.setSize(w, h, false);
     cam.resize(w, h);
@@ -99,7 +100,7 @@ export async function start(onProgress) {
     cam.free = { w: open && !small() ? 1 - (r.width + 20) / w : 1, h: 1 };
     if (small()) {
       // Free band between the readouts at the top and the panel.
-      const top = 92, low = open ? r.top - 8 : h - 84;
+      const top = Math.max(ui.state.getBoundingClientRect().bottom, ui.reserve.getBoundingClientRect().bottom) + 6, low = open ? r.top - 8 : h - 84;
       cam.free = { w: 1, h: open ? max(0.3, (low - top) / h) : 1 };
       cam.inset = { x: 0, y: open ? 1 - (top + low) / h : 0.02 };
     } else cam.inset = { x: open ? (r.width + 32) / w : 0, y: 0.05 };
@@ -341,7 +342,7 @@ export async function start(onProgress) {
       if (world.t >= world.assembly.end) finish();
     }
     m.update(dt, clock());
-    draw(dt);
+    const busy = draw(dt);
     if (mode === 'assemble') {
       const A = world.assembly, j = A.moving(world.t).at(-1) ?? A.journeys.findLast((q) => q.t0 <= world.t);
       const turning = A.flips.some((f) => world.t > f.t0 && world.t < f.t1);
@@ -351,13 +352,31 @@ export async function start(onProgress) {
     if (mode === 'inspect') ui.slider('inspect', world.explode, `${Math.round(world.explode * 100)} %`);
     ui.readout({ handTime: m.handTime, note: note(), turns: m.turns, reserve: m.reserve, hours: POWER.hours, whole: m.enabled });
     if (now - lastSave > 20000 && m.enabled) { lastSave = now; saveState(m); }
-    if (quality.tick(real)) { studio.renderer.setPixelRatio(quality.ratio); studio.renderer.setSize(innerWidth, innerHeight, false); }
+    if (!busy) quality.reset();
+    else if (quality.tick(real)) setRatio(quality.ratio);
   }
+  const setRatio = (r) => {
+    if (studio.renderer.getPixelRatio() === r) return;
+    studio.renderer.setPixelRatio(r);
+    studio.renderer.setSize(innerWidth, innerHeight, false);
+  };
   const focus = new Vector3();
+  let still = 0, seen = '';
+  /** Draws a frame. When nothing moves on the mat, one sharp frame is enough. @returns false if nothing was drawn */
   function draw(dt) {
     world.pose(m.pose());
     world.place();
     cam.update(dt);
+    if (world.onMat && m.turns === 0) {
+      const e = studio.camera.matrixWorld.elements, now = [world.t, world.lit, innerWidth, innerHeight, cam.insetNow.x.toFixed(4), cam.insetNow.y.toFixed(4), ...e.map((v) => v.toFixed(3))].join();
+      still = now === seen ? still + 1 : 0;
+      seen = now;
+      if (still > 12) return false;
+      setRatio(still === 12 ? quality.top : quality.ratio);
+    } else if (still) {
+      still = 0;
+      setRatio(quality.ratio);
+    }
     const c = cam.controls.target, dist = studio.camera.position.distanceTo(c);
     if (world.bench > 0) {
       const r = min(world.layout.width * 0.62, max(38, dist * 0.42));
@@ -370,9 +389,10 @@ export async function start(onProgress) {
     studio.follow(c, 1 - world.bench);
     studio.scene.environmentIntensity = 0.9 - 0.27 * world.bench;
     studio.key.intensity = 2 - 0.35 * world.bench;
-    const auto = quality.shadowEvery === 1 || quality.frame % quality.shadowEvery === 0;
+    const auto = quality.shadowEvery === 1 || quality.frame % quality.shadowEvery === 0 || still === 12;
     studio.renderer.shadowMap.autoUpdate = auto;
     world.render();
+    return true;
   }
   const loop = (now) => { if (!frozen) step(now); requestAnimationFrame(loop); };
 

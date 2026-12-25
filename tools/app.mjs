@@ -7,7 +7,7 @@ import { mkdirSync } from 'node:fs';
 const [dir, json, size = '1440x900', scale = '1', touch] = process.argv.slice(2);
 const [w, h] = size.split('x').map(Number);
 mkdirSync(dir, { recursive: true });
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', ...(process.env.FLAGS?.split(' ') ?? [])] });
 const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: +scale, hasTouch: !!touch, isMobile: !!touch });
 const page = await ctx.newPage();
 page.on('console', (m) => ['error', 'warning'].includes(m.type()) && console.log(m.type(), m.text().slice(0, 1500)));

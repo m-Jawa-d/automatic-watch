@@ -112,6 +112,8 @@ function decorate(m, pattern, { angle = 0, snail = 2.6, anisotropy = 0 } = {}) {
         #if FINISH != 7
           // These patterns belong to flat faces, not to the walls between them.
           fTilt *= smoothstep(0.3, 0.7, abs(vFace.z));
+          // Walls are turned or milled: their grooves run around the part.
+          if (abs(vFace.z) < 0.5) fAcross = vec3(0.0, 0.0, 1.0);
         #endif`)
       .replace('#include <normal_fragment_begin>', `
         float faceDirection = gl_FrontFacing ? 1.0 : -1.0;

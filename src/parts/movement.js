@@ -322,7 +322,7 @@ export const automatic = [
       b.shaft(-6.3, [[0.088, -6.0], [0.18, -5.6], [0.28, -5.26], [0.18, -4.92], [0.088, -4.64]], steel, { c: 0.02 });
     },
   },
-  reverser('reverserA', 'Reversing wheel', RA, 'outerA', 'pinionA', 'slipA'),
+  reverser('reverserA', 'First reversing wheel', RA, 'outerA', 'pinionA', 'slipA'),
   reverser('reverserB', 'Second reversing wheel', RB, 'outerB', 'pinionB', 'slipB'),
   {
     id: 'rotorBearing', name: 'Rotor ball bearing', group: 'Automatic winding',
