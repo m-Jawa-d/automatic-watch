@@ -305,7 +305,7 @@ VITE_SITE_URL=https://example.com/ npm run build
 There is no server part.
 
 `VITE_SITE_URL` is the public address, with a slash at the end. It is only needed for the
-preview picture of shared links. You can also set it in [.env](.env).
+preview of shared links. You can also set it in [.env](.env).
 
 Serve the site over https if phones should be able to move the rotor.
 
