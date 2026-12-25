@@ -2,6 +2,7 @@
   "name": "automatic-watch",
   "private": true,
   "version": "1.0.0",
+  "license": "MIT",
   "type": "module",
   "description": "An original, fully modelled automatic mechanical watch running in the browser.",
   "scripts": {

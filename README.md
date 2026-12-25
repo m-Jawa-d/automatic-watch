@@ -28,6 +28,7 @@ the mainspring to the hands.
 - [Saved data and privacy](#saved-data-and-privacy)
 - [Known limits](#known-limits)
 - [Troubleshooting](#troubleshooting)
+- [License](#license)
 - [Credits](#credits)
 
 ## Quick start
@@ -359,15 +360,21 @@ have to allow the motion sensor.
 **`npm run shots` cannot start a browser**: install Google Chrome. The checks use the copy on
 your computer and do not download one.
 
+## License
+
+The code, the watch design and the pictures are free to use under the [MIT license](LICENSE): keep
+the copyright notice in copies. The libraries and the font below have their own licenses, and GSAP's
+is not an open source one.
+
 ## Credits
 
 This is an original design without real brand names or logos. A documented Swiss movement family served
 as a reference for which parts exist and in what order they are fitted. The gear layout, the
 bridges and the dial are its own. The sources are in [RESEARCH.md](RESEARCH.md).
 
-| Used in the app | Licence |
+| Used in the app | License |
 |---|---|
 | [Three.js](https://threejs.org) | MIT |
-| [GSAP](https://gsap.com) | [GSAP standard licence](https://gsap.com/standard-license) |
+| [GSAP](https://gsap.com) | [GSAP standard license](https://gsap.com/standard-license) |
 | [clipper-lib](https://www.npmjs.com/package/clipper-lib) | Boost Software License |
 | [Barlow Semi Condensed](https://fontsource.org/fonts/barlow-semi-condensed) | SIL Open Font License 1.1 |
