@@ -11,13 +11,13 @@ import { createClock, loadState, saveState } from './clock.js';
 import { UI, spanText, clockText } from '../ui/ui.js';
 import { Callouts } from './callouts.js';
 import { Hints } from './hints.js';
-import { Movement, FULL_TURNS } from '../mech/movement.js';
+import { Movement, FULL_TURNS, START_TURNS } from '../mech/movement.js';
 import { POWER, TAU } from '../spec.js';
 import { DEPTH } from '../modes/explode.js';
 import { PARTS } from '../parts/index.js';
 
 const { min, max, abs, sin, cos, PI } = Math;
-const CROWN_IDS = ['crown', 'stem'];
+const TRACE = START_TURNS / 10; // less than a minute of power counts as none
 /** Taken off for the close look at the escapement. */
 const COVERING = (d) => /^(auto|rotor|reverser|reduction|driving|caseback|trainBridge|trainJewel|trainScrew|palletBridge|palletJewel|palletScrew|balanceCock|cockScrew|regulator|studCarrier|upperShock|barrelBridgeJewel)/.test(d.id);
 
@@ -33,22 +33,8 @@ export async function start(sketch) {
   const clock = createClock();
 
   // --- The movement, picked up where it was left ---------------------------------
-  const m = new Movement({ now: clock(), reserve: 0.7 });
-  const saved = loadState();
-  if (saved) {
-    const away = max(0, (Date.now() - saved.at) / 1000), perTurn = POWER.barrelHoursPerTurn * 3600;
-    m.turns = min(FULL_TURNS, max(0, saved.turns)) - away / perTurn;
-    m.setLag = m.lagH = saved.setLag || 0;
-    if (m.turns <= 0) {
-      // It stopped while nobody was looking: the hands still show that moment.
-      const stopped = -m.turns * perTurn;
-      m.turns = 0;
-      m.running = false;
-      m.amplitude = 0;
-      m.lagT += stopped;
-      m.lagH += stopped;
-    }
-  }
+  const m = new Movement({ now: clock() }), saved = loadState();
+  m.recall(saved, saved.away);
   m.rotor = 0;
 
   // --- The scene. Each part is drawn on the loading screen as it is cut ---------
@@ -58,7 +44,7 @@ export async function start(sketch) {
   const quality = new Quality({ lite, pace: paceOf(sketch.times) });
   const hand = new Hand(), sensor = new Phone(), hints = new Hints();
 
-  let mode = 'watch', ticket = 0, playing = false, pace = 1, chosen = null, crownPanel = false, opened = false, keptTurns = m.turns, looking = null, skipping = null; // skipping: on the way to another stage { to, on }, on = plays on there
+  let mode = 'watch', ticket = 0, playing = false, pace = 1, chosen = null, crownPanel = false, opened = false, kept = m.keep(), looking = null, skipping = null; // skipping: on the way to another stage { to, on }, on = plays on there
   const live = { pack: null }; // running tweens of the scene state
 
   // --- Views -----------------------------------------------------------------------
@@ -137,7 +123,7 @@ export async function start(sketch) {
     if (world.onMat) return true;
     if (!(await together(t))) return false;
     if (m.crownOut) { m.pushCrown(); await pause(0.35); if (stale(t)) return false; }
-    if (m.enabled) keptTurns = m.turns;
+    if (m.enabled) kept = m.keep();
     saveState(m);
     m.pendingWind = 0;
     m.rate = 1;
@@ -186,7 +172,7 @@ export async function start(sketch) {
     await pause(reduced ? 0 : 0.26);
     if (!stale(t)) {
       Object.assign(world, { onMat: false, bench: 0, explode: 0, t: world.assembly.end, pieces: false });
-      if (!m.enabled) m.resume(keptTurns);
+      if (!m.enabled) m.resume(kept.turns, !kept.shows);
       objectMode();
       cam.guide = null;
       const v = view.watch();
@@ -392,7 +378,7 @@ export async function start(sketch) {
   function note() {
     if (m.crownOut) return abs(m.pendingSet) > 0 ? 'Setting the hands' : 'Crown out: ready to set';
     if (m.pendingWind > 0 && m.reserve < 1) return 'Winding';
-    if (!m.running) return m.turns > 0.02 ? 'Starting' : 'Stopped. Wind the crown or swing the watch.';
+    if (!m.running) return m.turns > START_TURNS ? 'Starting' : m.turns > TRACE ? 'A little power, but not enough to start.' : 'Stopped. Wind the crown or swing the watch.';
     if (opened) return m.rate < 1 ? `Bridges off, ${m.rate === 0.1 ? '1/10' : '1/50'} speed` : 'Bridges off';
     if (m.rate < 1) return `Slow motion, ${m.rate === 0.1 ? '1/10' : '1/50'}`;
     if (m.catch) return 'Catching up with this device';
@@ -401,20 +387,25 @@ export async function start(sketch) {
   }
   // --- Lines from parts to their texts, and the hints of the first visit --------------------
   const spot = new Vector3(), facing = new Vector3();
+  const CLICK = phone ? 'Tap' : 'Click';
   const HINT = {
-    wind: { text: `${phone ? 'Tap' : 'Click'} the crown to wind the spring.`, at: () => crownSpot().applyMatrix4(world.rig.root.matrixWorld) },
-    turn: { text: 'Drag to turn the watch over. Its back is glass.', at: () => spot.set(-12.6, -20.4, 1).applyMatrix4(world.rig.root.matrixWorld) },
-    swing: { text: 'Give it a flick. The rotor swings and winds the spring.', at: () => spot.set(0, -12.4, -7).applyMatrix4(world.rig.parts.get('rotor').body.matrixWorld) },
+    wind: { text: () => (!m.running ? `The watch has stopped. ${CLICK} the crown to wind it, or ${phone && sensor.on ? 'shake your phone' : 'swing it with a quick drag'}.` : m.turns < 0.25 ? `It runs, but not for long. ${CLICK} the crown to give it more power.` : `${CLICK} the crown to wind the spring.`), at: () => crownSpot().applyMatrix4(world.rig.root.matrixWorld) },
+    turn: { text: () => 'Drag to turn the watch over. Its back is glass.', at: () => spot.set(-12.6, -20.4, 1).applyMatrix4(world.rig.root.matrixWorld) },
+    swing: { text: () => (m.running ? 'Give it a flick. The rotor swings and winds the spring.' : 'Swing it with quick drags. The rotor winds the spring until the watch starts.'), at: () => spot.set(0, -12.4, -7).applyMatrix4(world.rig.parts.get('rotor').body.matrixWorld) },
   };
   /** How squarely we look at the back: 1 = straight. */
   const seesBack = () => -facing.copy(studio.camera.position).sub(cam.controls.target).normalize().dot(spot.set(0, 0, 1).transformDirection(world.rig.root.matrixWorld));
+  let said = null; // the hint on the screen: its name and words
   function talk(dt) {
     const whole = m.enabled && world.bench === 0 && !world.onMat, back = whole ? seesBack() : 0;
     if (back > 0.5 && !cam.tween) hints.did('turn');
-    if (whole && hints.last === 'swing' && abs(m.rotorSpeed) > 8) hints.did('swing');
+    if (whole && hints.last === 'swing' && m.running && abs(m.rotorSpeed) > 8) hints.did('swing');
     const free = whole && mode === 'watch' && !crownPanel && !cam.tween && !document.getElementById('load');
-    const name = hints.update(dt, free, { wind: back < 0.2, turn: back < 0.3, swing: back > 0.35 });
-    callouts.hint(name && { key: name, text: HINT[name].text, at: HINT[name].at() });
+    const name = hints.update(dt, free, { wind: back < 0.2, turn: back < 0.2, swing: back > 0.35 });
+    // The words follow what the watch does, until the thing has been done.
+    if (!name) said = null;
+    else if (said?.name !== name || !hints.done.has(name)) said = { name, text: HINT[name].text() };
+    callouts.hint(said && { key: said.text, text: said.text, at: HINT[name].at() });
     const j = mode === 'assemble' && world.onMat && !chosen && !live.pack?.isActive() ? fitting() : null;
     callouts.update(dt, { crown: crownOpen() ? crownSpot().applyMatrix4(world.rig.root.matrixWorld) : null, part: j?.id });
   }
@@ -448,9 +439,9 @@ export async function start(sketch) {
     }
     if (mode === 'inspect') {
       ui.slider('inspect', world.explode, `${Math.round(world.explode * 100)} %`);
-      ui.stopped(m.enabled && m.turns === 0 && !m.pendingWind);
+      ui.stopped(m.enabled && !m.running && !m.pendingWind);
     }
-    ui.readout({ ...readout(), turns: m.turns, reserve: m.reserve, hours: POWER.hours, whole: m.enabled });
+    ui.readout({ ...readout(), empty: !m.running && m.turns < TRACE, reserve: m.reserve, hours: POWER.hours, whole: m.enabled });
     talk(dt);
     if (now - lastSave > 20000 && m.enabled) { lastSave = now; saveState(m); }
     if (!busy) quality.reset();

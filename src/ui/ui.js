@@ -163,14 +163,14 @@ export class UI {
     setText(b, on ? 'Wind it up' : 'Unwind and stop');
   }
   /** Top left box and gauge. Without a title and a note the box is away. */
-  readout({ title, note, turns, reserve, hours, whole }) {
+  readout({ title, note, empty, reserve, hours, whole }) {
     this.state.hidden = !title && !note;
     this.reserve.classList.toggle('off', !whole);
     setText(this.time, title ?? '');
     setText(this.says, note ?? '');
     this.needle.setAttribute('transform', `rotate(${(-118 + 236 * reserve).toFixed(2)} 80 74)`);
     const left = spanText(reserve * hours * 3600);
-    setText(this.value, turns > 0 ? left : 'Empty');
+    setText(this.value, empty ? 'Empty' : left);
     if (this.lastLabel !== left) this.reserve.setAttribute('aria-label', `Power reserve: ${(this.lastLabel = left)} of ${hours} hours`);
   }
 }

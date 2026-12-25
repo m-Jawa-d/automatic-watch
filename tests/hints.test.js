@@ -35,6 +35,12 @@ describe('hints of the first visit', () => {
     expect(run(h, 2)).toBe('wind');
     expect(run(h, 0.1, true, { ...ALL, wind: false })).toBe(null);
   });
+  it('at the back the rotor comes first, since the crown cannot be seen there', () => {
+    const h = new Hints(store()), back = { wind: false, turn: false, swing: true };
+    h.did('turn');
+    expect(run(h, 2, true, back)).toBe('swing');
+    expect(run(h, 3, true, { ...ALL, swing: false })).toBe('wind');
+  });
   it('survive a broken or closed storage', () => {
     expect(run(new Hints(store({ odd: 1 })), 2)).toBe('wind');
   });

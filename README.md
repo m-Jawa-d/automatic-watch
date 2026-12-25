@@ -56,16 +56,24 @@ The four buttons at the bottom are the four ways to look at the watch.
 
 ### Watch
 
-The finished watch, showing the time of your device. Click the crown to wind it, pull the
-crown out to set the hands, or turn the watch over: the back is glass.
+On your first visit the watch is stopped. Its spring is empty and the hands stand at 10:09:36,
+like a watch that nobody has worn yet. It waits for you to bring it to life:
 
-The rotor hangs from its bearing like a real one. Drag the watch quickly and the rotor
-swings, winds the spring a little, and can even start a watch that has stopped.
+- **Wind it.** One click on the crown gives about six hours of power.
+- **Swing it.** Drag it quickly, or shake your phone, until the rotor has wound the spring
+  enough. That gives minutes rather than hours, so wind the crown as well if you stay longer.
+
+The watch then starts, and the hands run on to the time of your device.
+
+![A new watch, stopped at 10:09:36, with the power gauge on empty. A hint points at the crown.](docs/first.jpg)
+
+Pull the crown out to set the hands, or turn the watch over: the back is glass. The rotor hangs
+from its bearing like a real one and swings whenever you move the watch.
 
 ![The back of the watch with the rotor, the bridges and the winding wheels. A hint points at the rotor.](docs/back.jpg)
 
-On the first visit, three short hints show how to wind, turn and swing the watch. Each one
-disappears once you have tried it.
+Three short hints show how to wind, turn and swing the watch. Each one disappears once you have
+tried it, and does not come back.
 
 ### Parts
 
@@ -178,11 +186,14 @@ crown → stem → sliding pinion → winding pinion → crown wheel ┤
 The rotor turns 135 times for one turn of the ratchet wheel, which adds 8 hours of running
 time. The crown needs about 2.6 turns for the same.
 
+A stopped watch starts when its spring holds about ten minutes of power. That takes almost three
+turns of the rotor, or a moment at the crown.
+
 ### Time
 
 The watch follows the clock of your device. The mainspring goes on running down while the
-page is closed, as it would in a drawer. If it runs out, the hands stay where they stopped.
-Wind the watch and it runs on to the right time.
+page is closed, as it would in a drawer. If it runs out, the hands stay where they stopped,
+also on your next visits. Wind the watch and it runs on to the right time.
 
 You can also set the hands to another time with the crown. The watch keeps that difference
 until you press **Match this device**.
@@ -259,11 +270,11 @@ tests name the parts that collide.
 ```sh
 npm test                      # all unit tests, one to two minutes
 npx vitest run tests/gears    # one file
-npm run shots                 # all browser checks, two to three minutes
+npm run shots                 # all browser checks, about three minutes
 npm run shots -- crown parts  # only the named ones
 ```
 
-**Unit tests** cover 153 cases. Among other things they check that:
+**Unit tests** cover 159 cases. Among other things they check that:
 
 - gear ratios, directions and speeds are right against the clock
 - meshing teeth never overlap and stay within a hair of touching over a full pitch
@@ -275,9 +286,10 @@ npm run shots -- crown parts  # only the named ones
 
 **Browser checks** open the real app and use real clicks and drags. They wind and set the
 watch, swing the rotor, build it, open the label of each part, and check that no box covers
-another from 320 pixels wide up to 1920. They need Google Chrome on the computer. The names are
-`loading`, `sizes`, `hints`, `labels`, `watch`, `crown`, `stop`, `parts`, `swing`, `build`,
-`phone` and `sideways`.
+another from 320 pixels wide up to 1920. They also check that a new watch is stopped, and that
+the crown, a drag and a shaken phone each start it. They need Google Chrome on the computer.
+The names are `loading`, `sizes`, `first`, `wake`, `pocket`, `hints`, `labels`, `watch`,
+`crown`, `stop`, `parts`, `swing`, `build`, `phone` and `sideways`.
 
 ## Build and publish
 
@@ -311,7 +323,7 @@ The app stores three small things in the browser's local storage: the state of t
 hands, the picture quality that suited the device, and which hints were seen. It sends nothing
 anywhere. Fonts and code all come from the site itself.
 
-To start fresh and see the hints again, clear the site's data or use a private window.
+To start fresh, with a stopped watch and the hints, clear the site's data or use a private window.
 
 ## Known limits
 
@@ -334,7 +346,8 @@ address in the message, or stop that process first. This also applies when you s
 **"This browser could not start the 3D view"**: the browser has no WebGL 2, or hardware
 acceleration is off. Update the browser or turn it on in its settings.
 
-**The watch does not run**: its spring is empty. Click the crown or swing the watch.
+**The watch does not run**: its spring is empty, as on the first visit. Click the crown or swing
+the watch.
 
 **The phone does not move the rotor**: the page must be open over https, and on an iPhone you
 have to allow the motion sensor.

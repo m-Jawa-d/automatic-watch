@@ -5,6 +5,7 @@
 const KEY = 'automatic-watch-hints';
 export const HINTS = ['wind', 'turn', 'swing'];
 const CALM = 1.1; // s of quiet before the next hint
+const FIRST = 0.4; // s before the very first one: the watch stands still until it is wound
 const READ = 0.9; // s a hint stays at least, so that it can be read
 
 const memory = {
@@ -19,7 +20,7 @@ export class Hints {
     this.done = new Set(Array.isArray(known) ? known : []);
     this.now = null;
     this.last = null; // the one that was shown last, even if its place is out of sight again
-    this.wait = CALM;
+    this.wait = FIRST;
     this.age = 0;
   }
   #tick(name) {
@@ -52,8 +53,8 @@ export class Hints {
       if (this.done.has(this.now) ? this.age > READ : !ready[this.now]) { this.now = null; this.wait = CALM; }
       return this.now;
     }
-    const next = HINTS.find((h) => !this.done.has(h));
-    if (!next || !ready[next]) { this.wait = CALM; return null; }
+    const next = HINTS.find((h) => !this.done.has(h) && ready[h]);
+    if (!next) { this.wait = CALM; return null; }
     if ((this.wait -= dt) > 0) return null;
     this.age = 0;
     return (this.now = this.last = next);

@@ -15,8 +15,11 @@ const SECONDS_PER_TURN = POWER.barrelHoursPerTurn * 3600;
 export const FULL_TURNS = POWER.hours / POWER.barrelHoursPerTurn;
 const HALF_DAY = 43200;
 const CLICK = TAU / 54;
+/** Turns of the spring that it takes to set a stopped watch going: ten minutes of running. */
+export const START_TURNS = 0.02;
 const smooth = (t) => t * t * t * (t * (6 * t - 15) + 10);
 const wrap = (v, n) => v - n * round(v / n);
+const since = (then, now) => (((now - then) % HALF_DAY) + HALF_DAY) % HALF_DAY;
 const NONE = { x: 0, y: 0 };
 const clamp01 = (v) => min(1, max(0, v));
 
@@ -43,6 +46,37 @@ export class Movement {
     this.pendingSet = 0; // hand seconds still to move
     this.catch = null;
     this.stemRef = 0;
+    this.handsMoved = false; // set by hand since the crown was pulled out
+  }
+
+  // --- Between two visits ---------------------------------------------------
+  /** What there is to remember. A stopped watch also has the moment that it shows. */
+  keep() {
+    const shows = this.running ? null : { train: this.trainTime, hands: this.handTime };
+    return { turns: this.turns, setLag: this.setLag, shows };
+  }
+  /** Picked up again after lying there for `away` seconds. */
+  recall({ turns, setLag, shows }, away = 0) {
+    this.turns = min(FULL_TURNS, max(0, turns));
+    this.setLag = this.lagH = setLag || 0;
+    this.lagT = 0;
+    this.running = !shows;
+    if (shows) {
+      this.lagT = since(shows.train, this.now);
+      this.lagH = since(shows.hands, this.now);
+    } else {
+      const left = this.turns - away / SECONDS_PER_TURN;
+      this.turns = max(0, left);
+      if (left <= 0) this.#ranOut(-left * SECONDS_PER_TURN);
+    }
+    this.amplitude = this.running ? LEVER.amplitude : 0;
+  }
+  /** It stopped some seconds ago while nobody was looking: the hands still show that moment. */
+  #ranOut(ago) {
+    const T = this.trainTime - ago, late = ago + T - floor(T * 8) / 8; // the balance rests in the middle
+    this.running = false;
+    this.lagT += late;
+    this.lagH += late;
   }
 
   get reserve() {
@@ -69,6 +103,7 @@ export class Movement {
   pullCrown() {
     if (this.crownOut) return;
     this.crownOut = true;
+    this.handsMoved = false;
     this.pendingWind = 0;
     // Turn the crown to where the teeth of the setting wheel line up: backwards, so that
     // the one-way teeth slip and the mainspring is not touched.
@@ -80,24 +115,27 @@ export class Movement {
     this.crownOut = false;
     this.pendingSet = 0;
     this.align = null;
-    this.setLag = this.lagH;
+    if (this.handsMoved) this.setLag = this.lagH; // or it goes on to the time it was on its way to
   }
   /** Move the hands while the crown is out. */
   setHands(seconds) {
-    if (this.crownOut) this.pendingSet += seconds;
+    if (!this.crownOut) return;
+    this.pendingSet += seconds;
+    this.handsMoved = true;
   }
   matchClock() {
     this.setLag = 0;
+    this.handsMoved = false;
     if (this.crownOut) this.pendingSet = wrap(this.lagH, HALF_DAY);
     else this.catch = null;
   }
   /** Back in one piece, as if it had never been taken apart. */
-  resume(turns) {
+  resume(turns, running = turns > 0) {
     this.enabled = true;
     this.turns = turns;
     this.pendingWind = 0;
     this.catch = null;
-    this.running = turns > 0;
+    this.running = running;
     this.amplitude = this.running ? LEVER.amplitude : 0;
     if (!this.running) return; // it had stopped before, and still shows that moment
     this.lagT = 0;
@@ -136,7 +174,7 @@ export class Movement {
       this.lagT += elapsed;
       this.lagH += elapsed;
       this.amplitude *= exp(-dt * 3);
-      if (this.enabled && this.turns > 0.02) this.#start();
+      if (this.enabled && this.turns > START_TURNS) this.#start();
       return;
     }
     const want = elapsed * this.rate;

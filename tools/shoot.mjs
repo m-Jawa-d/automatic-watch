@@ -104,6 +104,84 @@ const scenarios = {
     await app('a.choose("fourthWheel")');
     await look('a label in the inspection');
   },
+  /** A new watch is stopped. It waits for the visitor, and a click on the crown brings it to life. */
+  async first({ page, shot, app, check, press, until }) {
+    // Turning the watch on the screen moves its rotor, so after a few views there is a trace of power.
+    const asleep = async (when, most = 0.015) => {
+      const s = await app('return { running: a.m.running, turns: a.m.turns }'), time = await page.textContent('#state .time'), gauge = await page.textContent('#reserve .value');
+      check(`${when} it is stopped and empty at 10:09:36`, !s.running && s.turns < most && time === '10:09:36' && (most > 0.01 || gauge === 'Empty'), JSON.stringify([s, time, gauge]));
+    };
+    await until('the hint', '!document.getElementById("tip").hidden');
+    await page.waitForTimeout(700);
+    const text = await page.textContent('#tip p'), { over } = await app(LAYOUT);
+    check('the hint says that it stopped and what to do', /stopped/.test(text) && /Click the crown/.test(text) && /quick drag/.test(text), text);
+    check('the hint covers nothing and has its line', !over.length && await app("return document.getElementById('leader').style.visibility === 'visible'"), over);
+    await shot('f1-stopped');
+    await page.waitForTimeout(6000);
+    await asleep('left alone,', 0.002);
+    await press('Parts');
+    await until('laid out', 'a.world.onMat && a.world.t === 0', 20000);
+    await press('Watch');
+    await until('the watch again', 'a.world.bench === 0 && !a.cam.tween');
+    await asleep('after the parts');
+    await press('Inspect');
+    await until('pulled apart', 'a.world.explode === 1');
+    check('Inspect offers to wind it', await page.isVisible('text=Wind it up'));
+    await press('Watch');
+    await until('together', 'a.world.explode === 0 && !a.cam.tween');
+    await page.reload();
+    await page.waitForFunction(() => window.__app, null, { timeout: 60000 });
+    await until('the hint after coming back', '!document.getElementById("tip").hidden');
+    await asleep('after coming back');
+    const at = await app('const p = a.studio.camera.position.clone().set(22.4, 0, -2.25).project(a.studio.camera); return [(p.x+1)/2*innerWidth, (1-p.y)/2*innerHeight]');
+    const t0 = Date.now();
+    await page.mouse.click(...at);
+    await until('it runs', 'a.m.running');
+    check('one click starts it at once', Date.now() - t0 < 700, Date.now() - t0);
+    await page.waitForTimeout(1900);
+    await shot('f2-waking');
+    await until('the right time', 'Math.abs(a.m.handError) < 0.01 && !a.m.catch', 9000);
+    check('it finds the time within 8 s', Date.now() - t0 < 8500, Date.now() - t0);
+    check('the click gave it some hours', await app('return a.m.turns * 8 > 5 && a.m.turns * 8 < 7'), await app('return a.m.turns * 8'));
+    const turns = await app('return a.m.turns');
+    await page.reload();
+    await page.waitForFunction(() => window.__app, null, { timeout: 60000 });
+    check('it is still running after coming back', await app('return a.m.running && Math.abs(a.m.handError) < 0.01') && Math.abs(await app('return a.m.turns') - turns) < 0.01);
+  },
+  /** The other way to start it: swing it with the mouse. */
+  async wake({ page, shot, app, check, until }) {
+    await until('the hint', '!document.getElementById("tip").hidden');
+    const flick = async (dx, steps) => { await page.mouse.move(720 - dx / 2, 420); await page.mouse.down(); await page.mouse.move(720 + dx / 2, 420, { steps }); await page.mouse.up(); await page.waitForTimeout(700); };
+    await flick(160, 14);
+    check('one calm drag is not enough', !(await app('return a.m.running')), await app('return a.m.turns'));
+    let n = 1;
+    for (; n < 30 && !(await app('return a.m.running')); n++) await flick(n % 2 ? -420 : 420, 5);
+    check('a few quick ones start it', await app('return a.m.running') && n < 14, `${n} drags, ${await app('return a.m.turns')} turns`);
+    await app('a.cam.go(a.view.watch(), 0.8)');
+    await until('the front', '!a.cam.tween');
+    await until('the hint about the crown', '!document.getElementById("tip").hidden && /not for long/.test(document.getElementById("tip").textContent)');
+    await page.waitForTimeout(500);
+    await shot('f3-swung');
+    await until('the right time', 'Math.abs(a.m.handError) < 0.01 && !a.m.catch', 9000);
+    check('that gives far less power than one click on the crown', await app('return a.m.turns * 8 < 1.5'), await app('return a.m.turns * 8'));
+  },
+  /** The first visit on a phone. */
+  async pocket({ page, shot, app, check, until }) {
+    await until('the hint', '!document.getElementById("tip").hidden');
+    await page.waitForTimeout(700);
+    const { over } = await app(LAYOUT), text = await page.textContent('#tip p');
+    check('the hint covers no box', !over.length, over);
+    check('it asks for a tap or a shake', /Tap the crown/.test(text) && /shake your phone/.test(text), text);
+    await shot('f4-phone');
+    const s = await app(`return new Promise((done) => { const t0 = performance.now();
+      const send = () => { const t = performance.now() - t0; // three times to and fro in a second
+        dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 0, beta: 70, gamma: 0 }));
+        dispatchEvent(new DeviceMotionEvent('devicemotion', { accelerationIncludingGravity: { x: 15 * Math.sin(t / 53), y: 9.2, z: 3.3 } }));
+        a.m.running || t > 15000 ? done(t / 1000) : setTimeout(send, 16); };
+      send(); })`);
+    check('shaking the phone starts it', await app('return a.m.running') && s < 12, s);
+    await until('the right time', 'Math.abs(a.m.handError) < 0.01 && !a.m.catch', 9000);
+  },
   /** The three hints of the first visit. */
   async hints({ page, shot, app, check, until }) {
     const tip = () => page.evaluate(() => { const t = document.getElementById('tip'); return t.hidden ? null : t.firstElementChild.textContent; });
@@ -494,7 +572,8 @@ const url = server.resolvedUrls.local[0];
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 let bad = 0;
 async function run(name) {
-  const ctx = await browser.newContext({ phone: PHONE, sideways: SIDEWAYS }[name] ?? DESK);
+  const ctx = await browser.newContext({ phone: PHONE, pocket: PHONE, sideways: SIDEWAYS }[name] ?? DESK);
+  if (!NEW.includes(name)) await ctx.addInitScript(() => { localStorage['automatic-watch'] ??= JSON.stringify({ turns: 3.5, setLag: 0, at: Date.now() }); });
   const page = await ctx.newPage();
   const log = [];
   const check = (what, ok, value) => { if (!ok) bad++; log.push(`  ${ok ? '✓' : '✗'} ${what}${value !== undefined && !ok ? ` (${value})` : ''}`); };
@@ -511,6 +590,8 @@ async function run(name) {
   console.log(`${name}\n${log.join('\n')}`);
   await ctx.close();
 }
+/** These begin with a new, stopped watch. The others find one that was worn yesterday. */
+const NEW = ['loading', 'first', 'wake', 'pocket', 'hints'];
 const queue = [...wanted];
 await Promise.all([0, 1, 2].map(async () => { while (queue.length) await run(queue.shift()); }));
 await browser.close();

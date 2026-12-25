@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { Movement, FULL_TURNS } from '../src/mech/movement.js';
+import { Movement, FULL_TURNS, START_TURNS } from '../src/mech/movement.js';
 import { trainPose, handsPose, windingPose, rotorPose, CROWN_PER_RATCHET } from '../src/mech/kinematics.js';
 import { TAU } from '../src/spec.js';
 
@@ -149,6 +149,65 @@ describe('slow motion', () => {
     run(m, 20);
     expect(m.lagT).toBeCloseTo(19.6, 1);
     m.rate = 1;
+    run(m, 9);
+    expect(Math.abs(m.handError)).toBeLessThan(1e-3);
+  });
+});
+
+describe('between two visits', () => {
+  const lie = (m, away, now = m.now + away) => { const n = new Movement({ now }); n.recall(JSON.parse(JSON.stringify(m.keep())), away); return n; };
+  const fresh = (now) => { const m = new Movement({ now }); m.recall({ turns: 0, setLag: 0, shows: { train: 36576, hands: 36576 } }); return m; };
+  const reads = (m, T) => expect(Math.abs(wrapDeg(((m.handTime - T) / 43200) * TAU))).toBeLessThan(1e-6); // half a day is a full turn
+  it('a new watch stands at 10:09:36 at any time of day, until it is wound', () => {
+    for (const now of [0.3, 36576, 40000.7, 86399]) {
+      const m = fresh(now);
+      run(m, 30);
+      expect(m.running).toBe(false);
+      expect(m.turns).toBe(0);
+      reads(m, 36576);
+      expect(wrapDeg(m.pose().seconds - trainPose(36576).seconds)).toBeCloseTo(0, 3);
+      m.wind(2);
+      run(m, 0.5);
+      expect(m.running).toBe(true);
+      run(m, 9);
+      expect(Math.abs(m.handError)).toBeLessThan(1e-3);
+      expect(wrapDeg(m.pose().seconds - trainPose(m.now).seconds)).toBeCloseTo(0, 3);
+    }
+  });
+  it('a stopped watch shows the same moment after every visit, also on another day', () => {
+    let m = fresh(50000);
+    run(m, 5);
+    for (const [away, now] of [[60, 50065], [90000, 53600], [7, 100]]) { m = lie(m, away, now); run(m, 1); reads(m, 36576); }
+    expect(m.running).toBe(false);
+  });
+  it('a running watch uses up its power meanwhile, and stops when that is gone', () => {
+    const m = new Movement({ now: 30000, reserve: 0.5 });
+    const n = lie(m, 3600);
+    expect(n.running).toBe(true);
+    expect(m.turns - n.turns).toBeCloseTo(1 / 8, 6);
+    expect(n.handError).toBeCloseTo(0, 6);
+    const e = lie(m, 25 * 3600);
+    expect(e.running).toBe(false);
+    reads(e, 30000 + 20 * 3600);
+    run(e, 2);
+    expect(e.pose().balance).toBeCloseTo(0, 6);
+  });
+  it('a little power that did not start the watch is kept', () => {
+    const m = fresh(40000);
+    m.turns = START_TURNS / 2;
+    const n = lie(m, 86400);
+    run(n, 1);
+    expect(n.running).toBe(false);
+    expect(n.turns).toBeCloseTo(START_TURNS / 2, 9);
+  });
+  it('pulling the crown while the hands are on their way does not make them late for good', () => {
+    const m = fresh(50000);
+    m.wind(2);
+    run(m, 2.5);
+    m.pullCrown();
+    run(m, 1);
+    expect(Math.abs(m.handError)).toBeGreaterThan(60);
+    m.pushCrown();
     run(m, 9);
     expect(Math.abs(m.handError)).toBeLessThan(1e-3);
   });

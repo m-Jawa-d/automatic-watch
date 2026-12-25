@@ -6,5 +6,5 @@ export default defineConfig(({ mode }) => ({
   // Phones only share their motion sensor with https pages: `npm run phone`.
   plugins: mode === 'phone' ? [https()] : [],
   build: { target: 'es2022', chunkSizeWarningLimit: 1200 },
-  test: { include: ['tests/**/*.test.js'], testTimeout: 120000 },
+  test: { include: ['tests/**/*.test.js'], testTimeout: 120000, hookTimeout: 120000 },
 }));

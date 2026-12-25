@@ -158,6 +158,9 @@ motion as lifting the movement into it from the back.
 * The device clock is the only time source. A stopped watch falls behind. When it
   is wound, the train runs on to the right second while the cannon pinion slips the
   hands to the right minute.
+* **A new watch is stopped** at 10:09:36 with an empty spring (`src/app/clock.js`). The
+  visitor starts it with the crown or by swinging it; it never starts by itself. It needs
+  ten minutes of power to start. A stopped watch remembers the moment that it shows.
 * Assembly and exploded views are pure functions of one progress value. GSAP only
   drives that value, so every moment can be tested.
 * **The rotor is a pendulum** (`src/mech/rotor.js`). Weight 3.03 g, balance point 8.14 mm
