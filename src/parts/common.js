@@ -15,7 +15,7 @@ export function screw(b, { r, h, s, len, seat, up = -1, mat = 'blueSteel', slotA
   const deep = h * 0.45;
   const disc = circle(0, 0, r);
   const slot = rect(-r * 1.2, -r * 0.13, r * 1.2, r * 0.13).rotate(slotAngle);
-  u.prism(disc, 0, h - deep, { mat, bb: 0.02 });
+  u.prism(disc, 0, h - deep, { mat, top: 'slotFloor', bb: 0.02 });
   u.prism(disc.diff(slot), h - deep, h, { mat, bt: Math.min(0.05, h * 0.2) });
   u.shaft(-len, [[s, 0.01]], mat, { c: s * 0.35 });
   const m = up > 0 ? new Matrix4() : FLIP.clone();

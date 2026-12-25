@@ -3,6 +3,8 @@ import * as Y from './layout.js';
 import { screw } from './common.js';
 import { gearPoints } from '../core/gears.js';
 import { TAU } from '../spec.js';
+import { bezier } from './movement.js';
+import { ringText } from './lettering.js';
 
 const { C, F, W, circle, rect, capsule, union, band, poly, Region, Z, SIZE, DEG, STEM_Z, P2 } = Y;
 const { cos, sin, sqrt, asin, PI } = Math;
@@ -48,34 +50,29 @@ export const display = [
       b.lathe([[11.62, top - 0.01], [11.72, top - 0.01], [11.72, top + 0.012], [11.62, top + 0.012]], { mat: 'ink' });
     },
   },
-  {
-    id: 'hourMarkers', name: 'Hour markers', group: 'Display',
-    info: 'Polished steel bars with luminous centers, fixed to the dial ring. The double bar marks 12 o’clock.',
-    build(b) {
-      HOUR_ANGLES.forEach((a, i) => {
-        const h = i + 1;
-        const [r0, r1] = h === 6 ? [11.95, 13.7] : [11.95, 13.7];
-        const bars = h === 12 ? [-0.42, 0.42] : [0];
-        for (const o of bars) b.at(0, 0, 0, (q) => {
-          const w = h % 3 === 0 ? 0.33 : 0.27;
-          const s = poly([[r0, o - w * 0.82], [r1, o - w], [r1, o + w], [r0, o + w * 0.82]]);
-          const slot = poly([[r0 + 0.24, o - w * 0.4], [r1 - 0.22, o - w * 0.5], [r1 - 0.22, o + w * 0.5], [r0 + 0.24, o + w * 0.4]]).round(0.03, 0);
-          q.prism(s.diff(slot), Z.dial[1] - 0.05, Z.dial[1] + 0.3, { mat: steel, bt: 0.09 });
-          q.prism(slot.offset(-0.004), Z.dial[1] - 0.05, Z.dial[1] + 0.21, { mat: 'lume', bt: 0.03 });
-        }, a);
-      });
-    },
-  },
+  ...HOUR_ANGLES.map((a, i) => ({
+    id: `marker${i + 1}`, name: `Hour marker, ${i + 1} o’clock`, set: 'Hour markers', group: 'Display', home: [12.8 * cos(a), 12.8 * sin(a)], turn: a,
+    info: i === 11 ? 'A double bar of polished steel with luminous centers. It marks 12 o’clock.' : 'A polished steel bar with a luminous center, fixed to the dial ring.',
+    build: (b) => b.at(0, 0, 0, (q) => {
+      const h = i + 1, r0 = -0.87, r1 = 0.87, w = h % 3 === 0 ? 0.33 : 0.27;
+      for (const o of h === 12 ? [-0.42, 0.42] : [0]) {
+        const s = poly([[r0, o - w * 0.82], [r1, o - w], [r1, o + w], [r0, o + w * 0.82]]);
+        const slot = poly([[r0 + 0.24, o - w * 0.4], [r1 - 0.22, o - w * 0.5], [r1 - 0.22, o + w * 0.5], [r0 + 0.24, o + w * 0.4]]).round(0.03, 0);
+        q.prism(s.diff(slot), Z.dial[1] - 0.05, Z.dial[1] + 0.3, { mat: steel, bt: 0.09 });
+        q.prism(slot.offset(-0.004), Z.dial[1] - 0.05, Z.dial[1] + 0.21, { mat: 'lume', bt: 0.03 });
+      }
+    }, a),
+  })),
   {
     id: 'hourHand', name: 'Hour hand', group: 'Display', drive: 'hourHand',
     info: 'Pressed onto the tube of the hour wheel. One turn in 12 hours.',
-    build: (b) => hand(b, { z: Z.hourHand, bore: 0.69, hub: 1.2, len: 8.7, tail: 2.1, w0: 0.42, w1: 0.78, tip: 7.1, slot: [3.0, 7.0] }),
+    build: (b) => hand(b, { z: Z.hourHand, bore: 0.69, hub: 1.02, len: 8.9, tail: 0, w0: 0.36, w1: 0.72, tip: 7.2, slot: [2.6, 7.1] }),
   },
   {
     id: 'minuteHand', name: 'Minute hand', group: 'Display', drive: 'cannon',
     info: 'Pressed onto the cannon pinion. One turn an hour.',
     build(b) {
-      hand(b, { z: Z.minuteHand, bore: 0.45, hub: 0.95, len: 13.35, tail: 2.5, w0: 0.34, w1: 0.6, tip: 11.6, slot: [4.0, 11.4] });
+      hand(b, { z: Z.minuteHand, bore: 0.45, hub: 0.74, len: 13.45, tail: 2.9, w0: 0.27, w1: 0.52, tip: 11.7, slot: [3.6, 11.5] });
     },
   },
   {
@@ -92,7 +89,7 @@ export const display = [
 function hand(b, { z, bore, hub, len, tail, w0, w1, tip, slot }) {
   const outline = union(
     poly([[-w0, 0], [w0, 0], [w1, tip], [0.05, len], [-0.05, len], [-w1, tip]]),
-    poly([[-w0 * 0.9, 0], [-w0 * 0.62, -tail], [w0 * 0.62, -tail], [w0 * 0.9, 0]]),
+    ...(tail ? [capsule([0, 0], [0, -tail], w0 * 0.8, w0 * 1.25)] : []),
     circle(0, 0, hub),
   ).round(0, 0.35).diff(circle(0, 0, bore));
   const at = (y) => w0 + ((w1 - w0) * y) / tip;
@@ -150,11 +147,14 @@ function middleCase(b) {
     prev = cur;
   }
   // Lugs: side view extruded across the strap width, with polished chamfers.
-  const side = poly([[14.7, 1.0], [17.6, 1.0], [20.2, 0.35], [22.2, -1.35], [23.5, -3.7], [23.95, -5.9], [23.55, -6.75], [22.3, -6.9], [20.9, -6.2], [18.8, -6.0], [14.9, -5.4], [15.6, -3.0]]).round(0.35, 1.2);
+  const side = poly([
+    [14.7, 0.9], ...bezier([16.6, 0.9], [20.4, 0.95], [23.0, -1.5], [23.7, -5.6], 36), ...bezier([23.75, -5.9], [23.85, -6.6], [23.5, -6.95], [22.9, -6.95], 10),
+    ...bezier([22.6, -6.95], [21.6, -6.9], [21.0, -5.9], [18.8, -5.86], 18), [14.9, -5.4], [15.6, -3.0],
+  ]);
   const hole2 = circle(22.35, -5.0, 0.42);
   for (const sx of [1, -1]) for (const sy of [1, -1]) {
     // Extrude along X from the inner to the outer flank.
-    b.sideExtrude(side.diff(hole2), sx * 10.35, sx * 13.35, sy, { mat: 'caseBrushed', side: 'caseBrushedTop', bevel: 'casePolished', c: 0.28 });
+    b.sideExtrude(side.diff(hole2), sx * 10.35, sx * 13.35, sy, { mat: 'caseBrushed', side: 'caseBrushedTop', bevel: 'casePolished', c: 0.3, taper: (y) => { const t = Math.max(0, Math.min(1, (y - 15) / 8.8)); return 0.95 * t * t; } });
   }
 }
 const tube = [[0.62, 15.6], [1.4, 15.6], [1.4, 20.02], [1.32, 20.1], [1.32, 21.95], [1.26, 22.0], [0.62, 22.0]];
@@ -173,7 +173,7 @@ export const exterior = [
     id: 'bezel', name: 'Bezel', group: 'Case',
     info: 'The polished ring that holds the crystal. Its inner slope frames the dial.',
     build: (b) => b.lathe([
-      [14.75, 1.94, 'rehaut'], [15.75, 3.3, 'caseInner'], [15.75, 3.45], [16.42, 3.45], [16.42, 4.2, 'casePolished'], [16.62, 4.36, 'casePolished'], [17.1, 4.36, 'casePolished'],
+      [14.75, 1.94, 'rehaut'], [15.72, 3.36, 'casePolished'], [15.8, 3.45], [16.2, 3.45], [16.2, 4.24, 'casePolished'], [16.36, 4.38, 'casePolished'], [16.95, 4.4, 'casePolished'],
       [18.9, 3.1, 'casePolished'], [19.35, 2.2, 'casePolished'], [19.35, 1.52, 'caseInner'], [19.25, 1.44], [15.26, 1.44], [15.26, 1.94],
     ], { mat: 'caseInner', segs: 240 }),
   },
@@ -190,7 +190,7 @@ export const exterior = [
   {
     id: 'crystalGasket', name: 'Crystal gasket', group: 'Case',
     info: 'A thin ring that seals the crystal in the bezel.',
-    build: (b) => b.lathe([[16.0, 3.47], [16.4, 3.47], [16.4, 4.26], [16.34, 4.32], [16.06, 4.32], [16.0, 4.26]], { mat: 'gasket' }),
+    build: (b) => b.lathe([[16.0, 3.47], [16.18, 3.47], [16.18, 4.26], [16.14, 4.3], [16.04, 4.3], [16.0, 4.26]], { mat: 'gasket' }),
   },
   {
     id: 'crown', name: 'Crown', group: 'Case', axis: 'x', drive: 'stem', slide: (p) => p.stemPull * Y.KEYLESS.pull,
@@ -209,7 +209,7 @@ export const exterior = [
     build: (b) => b.axial((q) => q.lathe(Array.from({ length: 14 }, (_, i) => [1.665 + 0.32 * cos((i * TAU) / 14), 21.1 + 0.32 * sin((i * TAU) / 14)]), { mat: 'gasket' })),
   },
   ...Y.CLAMPS.map((p, i) => ({
-    id: `clamp${i + 1}`, name: 'Casing clamp', group: 'Case', home: p, clamp: true,
+    id: `clamp${i + 1}`, name: 'Casing clamp', set: 'Casing clamps', group: 'Case', home: p, clamp: true,
     info: 'A small plate that holds the movement in the case.',
     build(b) {
       const a = Math.atan2(p[1], p[0]);
@@ -218,7 +218,7 @@ export const exterior = [
     },
   })),
   ...Y.CLAMPS.map((p, i) => ({
-    id: `clampScrew${i + 1}`, name: 'Casing clamp screw', group: 'Screws', home: p, screw: -1,
+    id: `clampScrew${i + 1}`, name: 'Casing clamp screw', set: 'Casing clamp screws', group: 'Screws', home: p, screw: -1,
     info: 'Blued steel screw. It holds a casing clamp.',
     build: (b) => screw(b, { r: 0.5, h: 0.24, s: 0.22, len: 1.3, seat: -3.43, slotAngle: 0.7 + i }),
   })),
@@ -233,6 +233,7 @@ export const exterior = [
     build(b) {
       const notch = [0, 1, 2, 3, 4, 5].map((k) => { const a = ((k * 60 + 30) * PI) / 180; return poly([[17.35, -0.85], [19, -0.85], [19, 0.85], [17.35, 0.85]]).round(0.2, 0).rotate(a); });
       b.lathe([[13.6, -7.62], [13.6, -7.36], [15.1, -7.2], [15.1, -4.6], [16.9, -4.6], [16.9, -6.25], [18.6, -6.33], [18.6, -7.4], [13.95, -7.4], [13.95, -7.62]], { mat: 'caseInner', segs: 200 });
+      b.prism(ringText('AUTOMATIC · 25 JEWELS · 28 800 VIBRATIONS PER HOUR · 40 HOURS OF RESERVE · ', 15.95, 0.95, 0.055), -8.158, -8.14, { mat: 'engraving' });
       b.prism(circle(0, 0, 18.6).diff(circle(0, 0, 14.5), ...notch), -8.15, -7.39, { mat: 'caseSun', side: 'casePolished', bevel: 'casePolished', bb: 0.22 });
     },
   },

@@ -32,9 +32,9 @@ void finish(out vec3 tilt, out vec3 across, inout float rough) {
   float k = 1.0 - smoothstep(0.25, 0.8, px / w);
   float along = dot(p, d) + s * s * 1.1 + floor(u) * 13.7;
   float g = grain(along, 34.0, px);
-  tilt = vec3(n * (s * 0.20 * k) + d * (g * 0.10), 0.0);
+  tilt = vec3(n * (s * 0.14 * k) + d * (g * 0.09), 0.0);
   across = vec3(d, 0.0);
-  rough += (abs(s) > 0.46 ? 0.10 : 0.0) * k;
+  rough += smoothstep(0.44, 0.49, abs(s)) * 0.14 * k;
 #elif FINISH == 2
   float pitch = 1.02, r = 0.74, best = -1e9; vec2 c = vec2(0.0);
   float row = floor(p.y / (pitch * 0.8));
@@ -47,9 +47,9 @@ void finish(out vec3 tilt, out vec3 across, inout float rough) {
   }
   vec2 v = p - c; float l = length(v) + 1e-4; vec2 e = v / l;
   float k = 1.0 - smoothstep(0.2, 0.75, px / pitch);
-  tilt = vec3(e * ((l / r - 0.45) * 0.20 + grain(l, 30.0, px) * 0.16) * k, 0.0);
+  tilt = vec3(e * ((l / r - 0.5) * 0.02 + grain(l, 26.0, px) * 0.15) * k, 0.0);
   across = vec3(e, 0.0);
-  rough += mix(0.06, 0.0, k);
+  rough += mix(0.10, smoothstep(0.86, 1.0, l / r) * 0.10, k);
 #elif FINISH == 3
   float l = length(p) + 1e-4; vec2 e = p / l, t = vec2(-e.y, e.x);
   float a = atan(p.y, p.x);
@@ -120,10 +120,10 @@ const STEEL = '#cfd2d8', RHODIUM = '#d6d8dd', GOLD = '#eebb62', BRASS = '#e3b565
 
 /** Finish name → recipe. `p` pattern, `a` anisotropy, others are material settings. */
 const RECIPES = {
-  plate: { ...metal('#a9abb1', 0.34), p: 'perlage', a: 0.35 },
+  plate: { ...metal('#b4b7bd', 0.37), p: 'perlage', a: 0.65 },
   plateSide: metal('#8f9197', 0.42),
   plateBevel: metal(RHODIUM, 0.12),
-  geneva: { ...metal(RHODIUM, 0.27), p: 'geneva', a: 0.45, angle: Math.PI / 4 },
+  geneva: { ...metal(RHODIUM, 0.3), p: 'geneva', a: 0.5, angle: Math.PI / 4 },
   bridgeSide: metal('#a5a8ae', 0.36),
   bevel: metal('#eceef2', 0.07),
   steelPolished: metal(STEEL, 0.13),
@@ -135,8 +135,10 @@ const RECIPES = {
   mainspring: metal('#aeb4bd', 0.2),
   brass: { ...metal(BRASS, 0.26), p: 'circular', a: 0.55 },
   goldPolished: metal(GOLD, 0.11),
-  blueSteel: metal('#1c3f9e', 0.16, { emissive: '#020817' }),
-  ruby: { color: '#b3072f', roughness: 0.06, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.03, emissive: '#3d0010', physical: true },
+  blueSteel: metal('#2a4fc4', 0.2),
+  slotFloor: metal('#101c46', 0.5),
+  engraving: { color: '#2b2d31', roughness: 0.65, metalness: 0.4 },
+  ruby: { color: '#a30a2c', roughness: 0.05, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.02, emissive: '#260008', physical: true },
   rotor: { ...metal('#c2c5cb', 0.26), p: 'circular', a: 0.6 },
   tungsten: { ...metal('#8a8d94', 0.3), p: 'circular', a: 0.5 },
   dial: { ...metal('#e9eaec', 0.5, { metalness: 0.55 }), p: 'frost' },

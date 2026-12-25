@@ -23,6 +23,7 @@ window.__dev = {
     r.setPixelRatio(1);
     r.setSize(innerWidth, innerHeight, false);
     c.fov = fov; c.aspect = innerWidth / innerHeight; c.up.set(...up); c.position.set(...eye); c.lookAt(...at); c.updateProjectionMatrix();
+    studio.follow(new Vector3(...at));
     r.render(studio.scene, c);
     return r.info.render;
   },

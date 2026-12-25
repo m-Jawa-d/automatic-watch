@@ -1,6 +1,6 @@
 /** Builds bevelled solids from 2D outlines, grouped by surface finish. */
 import { BufferGeometry, BufferAttribute, ShapeUtils, Vector2, Matrix4, Vector3, Matrix3 } from 'three';
-import { segsFor } from './geom2d.js';
+import { segsFor, Region } from './geom2d.js';
 
 const { cos, sin, hypot, sqrt, PI, max, min, abs, ceil } = Math;
 const SMOOTH = cos((34 * PI) / 180);
@@ -60,13 +60,14 @@ export class Builder {
     for (const { outer, holes } of region.shapes()) {
       const contours = [outer, ...holes].map((pts) => ({ pts, f: contourFrame(pts) }));
       const wall = this.ch(side);
-      for (const { pts, f } of contours) {
-        this.#strip(wall, pts, f, pts, z0 + bb, pts, z1 - bt, 0);
-        if (bt) this.#strip(this.ch(bevel), pts, f, pts, z1 - bt, inset(pts, f, bt), z1, 1);
-        if (bb) this.#strip(this.ch(bevel), pts, f, inset(pts, f, bb), z0, pts, z0 + bb, -1);
-      }
-      if (top) this.#cap(this.ch(top), contours, bt, z1, 1);
-      if (bottom) this.#cap(this.ch(bottom), contours, bb, z0, -1);
+      const [tt, dt] = insetAll(contours, bt), [bbt, db] = bb === bt ? [tt, dt] : insetAll(contours, bb);
+      contours.forEach(({ pts, f }, i) => {
+        this.#strip(wall, pts, f, pts, z0 + db, pts, z1 - dt, 0);
+        if (dt) this.#strip(this.ch(bevel), pts, f, pts, z1 - dt, tt[i], z1, 1);
+        if (db) this.#strip(this.ch(bevel), pts, f, bbt[i], z0, pts, z0 + db, -1);
+      });
+      if (top) this.#cap(this.ch(top), tt, z1, 1);
+      if (bottom) this.#cap(this.ch(bottom), bbt, z0, -1);
     }
     if (warp) this.#warp(start, warp);
     return this;
@@ -86,10 +87,13 @@ export class Builder {
       c.t(a[0], b[1], a[1]);
     }
   }
-  #cap(c, contours, d, z, dir) {
-    const lists = contours.map(({ pts, f }) => (d ? inset(pts, f, d) : pts).map((p) => new Vector2(p[0], p[1])));
+  /** Set by tests to check that every flat face is cut into triangles correctly. */
+  static audit = null;
+  #cap(c, contours, z, dir) {
+    const lists = contours.map((pts) => pts.map((p) => new Vector2(p[0], p[1])));
     const faces = ShapeUtils.triangulateShape(lists[0], lists.slice(1));
     const all = lists.flat();
+    if (Builder.audit) Builder.audit(lists, faces, z);
     const ids = all.map((p) => c.v(p.x, p.y, z, 0, 0, dir));
     for (const [i, j, k] of faces) {
       const A = all[i], B = all[j], D = all[k];
@@ -290,7 +294,7 @@ export class Builder {
   }
   /** One flat face at height z; dir = +1 faces up. */
   flat(region, z, dir, mat) {
-    for (const { outer, holes } of region.shapes()) this.#cap(this.ch(mat), [outer, ...holes].map((pts) => ({ pts, f: null })), 0, z, dir);
+    for (const { outer, holes } of region.shapes()) this.#cap(this.ch(mat), [outer, ...holes], z, dir);
     return this;
   }
   /** Flat ring sector at height z; dir = +1 faces up. */
@@ -309,10 +313,13 @@ export class Builder {
     return this;
   }
   /** Extrude a (y, z) outline along X from x0 to x1; `sy` = -1 mirrors it to the other side. */
-  sideExtrude(region, x0, x1, sy, { mat, side, bevel, c }) {
+  sideExtrude(region, x0, x1, sy, { mat, side, bevel, c, taper = () => 0 }) {
     const sub = new Builder();
     const lo = min(x0, x1), hi = max(x0, x1);
     sub.prism(sy > 0 ? region : region.mirrorX(), lo, hi, { mat, side, bevel, bt: c, bb: c });
+    // The outer flank leans in by taper(y).
+    const inner = abs(x0) < abs(x1) ? x0 : x1, outer = inner === x0 ? x1 : x0;
+    sub.warpAll((x, y, z) => [x, y, z - Math.sign(outer) * taper(abs(x)) * ((z - inner) / (outer - inner))]);
     return this.add(sub, AXIAL);
   }
 
@@ -345,6 +352,9 @@ export class Builder {
   #mark() {
     return new Map([...this.channels].map(([k, c]) => [k, c.pos.length]));
   }
+  warpAll(fn) {
+    this.#warp(new Map(), fn);
+  }
   #warp(start, fn) {
     for (const [k, c] of this.channels) for (let i = start.get(k) ?? 0; i < c.pos.length; i += 3) {
       const p = fn(c.pos[i], c.pos[i + 1], c.pos[i + 2]);
@@ -369,6 +379,93 @@ export class Builder {
 const AXIAL = new Matrix4().set(0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1);
 
 const inset = (pts, f, d) => pts.map((p, i) => [p[0] + f[i].mitre[0] * d, p[1] + f[i].mitre[1] * d]);
+const areaOf = (pts) => pts.reduce((s, p, i) => { const q = pts[(i + 1) % pts.length]; return s + (p[0] * q[1] - q[0] * p[1]) / 2; }, 0);
+
+/**
+ * Inner edge of a bevel for all contours of one shape. Where the outline is tighter
+ * than the bevel, its points gather at the corner of the true offset outline, so the
+ * surface stays closed and never folds over. Shapes too thin for the bevel get a smaller one.
+ * @returns [inset contours, bevel size used]
+ */
+function insetAll(contours, bevel) {
+  const plain = contours.map((c) => c.pts);
+  if (!bevel) return [plain, 0];
+  const region = Region.of(contours[0].pts).diff(...contours.slice(1).map((c) => Region.of(c.pts)));
+  for (let d = bevel; d > bevel * 0.12; d *= 0.8) {
+    const shapes = region.offset(-d, 'miter').shapes(1e-6);
+    if (shapes.length !== 1 || shapes[0].holes.length !== contours.length - 1) continue;
+    const target = [shapes[0].outer, ...shapes[0].holes];
+    const loops = contours.map(({ pts, f }) => inset(pts, f, d));
+    const free = target.map((t, i) => i);
+    let ok = true;
+    const fixed = loops.map((q, i) => {
+      // Matching contour of the offset outline: the one whose area is closest in place and size.
+      const a = areaOf(q);
+      const k = i === 0 ? 0 : free.reduce((b, j) => (j && (b === 0 || dist(target[j], q) < dist(target[b], q)) ? j : b), 0);
+      const t = areaOf(target[k]) * a < 0 ? [...target[k]].reverse() : target[k];
+      const folded = q.some((p, j) => { const n = (j + 1) % q.length, P = contours[i].pts; return (q[n][0] - p[0]) * (P[n][0] - P[j][0]) + (q[n][1] - p[1]) * (P[n][1] - P[j][1]) < -1e-12; });
+      if (!folded && Math.abs(Math.abs(a) - Math.abs(areaOf(t))) < 1e-4 * (1 + Math.abs(a))) return q;
+      const r = gather(q, t, d);
+      if (!r) ok = false;
+      return r;
+    });
+    if (ok) return [fixed, d];
+  }
+  return [plain, 0];
+}
+const mid = (c) => c.reduce((s, p) => [s[0] + p[0] / c.length, s[1] + p[1] / c.length], [0, 0]);
+const dist = (a, b) => { const p = mid(a), q = mid(b); return hypot(p[0] - q[0], p[1] - q[1]); };
+
+/** Move the points of q that left the offset outline t onto it, keeping their order. */
+function gather(q, t, d) {
+  const n = q.length, m = t.length;
+  const at = [0];
+  for (let i = 0; i < m; i++) { const b = t[(i + 1) % m]; at.push(at[i] + hypot(b[0] - t[i][0], b[1] - t[i][1])); }
+  const L = at[m];
+  const where = q.map((p) => {
+    let best = Infinity, s = 0;
+    for (let i = 0; i < m; i++) {
+      const a = t[i], b = t[(i + 1) % m], ux = b[0] - a[0], uy = b[1] - a[1], l2 = ux * ux + uy * uy || 1e-18;
+      const k = max(0, min(1, ((p[0] - a[0]) * ux + (p[1] - a[1]) * uy) / l2));
+      const e = hypot(p[0] - a[0] - k * ux, p[1] - a[1] - k * uy);
+      if (e < best) { best = e; s = at[i] + k * (at[i + 1] - at[i]); }
+    }
+    return { s, good: best < 0.004 * d + 2e-6 };
+  });
+  // A point that runs backwards along the outline belongs to a fold.
+  const good = where.map((w) => w.good);
+  const ahead = (a, b) => (((b - a) % L) + L) % L;
+  for (let pass = 0; pass < 3; pass++) for (let i = 0; i < n; i++) if (good[i]) {
+    let j = (i + 1) % n;
+    while (!good[j] && j !== i) j = (j + 1) % n;
+    if (j !== i && ahead(where[i].s, where[j].s) > L / 2) { good[i] = false; good[j] = false; }
+  }
+  if (!good.some(Boolean)) return null;
+  const point = (s) => {
+    const v = ((s % L) + L) % L;
+    let i = 0;
+    while (i < m - 1 && at[i + 1] < v) i++;
+    const k = (v - at[i]) / (at[i + 1] - at[i] || 1), b = t[(i + 1) % m];
+    return [t[i][0] + (b[0] - t[i][0]) * k, t[i][1] + (b[1] - t[i][1]) * k];
+  };
+  const out = q.map((p) => p);
+  const first = good.indexOf(true);
+  for (let c = 0; c < n; c++) {
+    const i = (first + c) % n;
+    if (!good[i]) continue;
+    let run = 0;
+    while (!good[(i + run + 1) % n] && run < n) run++;
+    if (!run) continue;
+    const s0 = where[i].s, len = ahead(s0, where[(i + run + 1) % n].s);
+    const corners = at.slice(0, m).map((s) => ahead(s0, s)).filter((s) => s > 1e-9 && s < len - 1e-9).sort((x, y) => x - y);
+    for (let r = 1; r <= run; r++) {
+      let s = (len * r) / (run + 1);
+      if (corners.length) s = corners[Math.min(corners.length - 1, Math.floor(((r - 0.5) / run) * corners.length))];
+      out[(i + r) % n] = point(s0 + s);
+    }
+  }
+  return out;
+}
 
 /** Emit a rectangular strip. Shared by fixed springs and the two that change shape while running. */
 export function writeRibbon(path, half, z0, z1, v, t) {

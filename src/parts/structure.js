@@ -228,7 +228,7 @@ export const autoUpper = {
 // --- Screws -------------------------------------------------------------------
 let turn = 0;
 const screwPart = (id, name, p, spec, info) => ({
-  id, name, group: 'Screws', info, home: [p[0], p[1]], screw: spec.up ?? -1,
+  id, name, set: name.replace(/screw$/, 'screws'), group: 'Screws', info, home: [p[0], p[1]], screw: spec.up ?? -1,
   build: (b) => screw(b, { slotAngle: (turn = (turn * 1.7 + 0.9) % 3.1), ...spec }),
 });
 const bridgeSeat = Z.bridge[0] + 0.305;
@@ -245,17 +245,24 @@ export const screws = [
 ];
 
 // --- Jewels -------------------------------------------------------------------
-const jewelSet = (id, name, list, info) => ({ id, name, group: 'Jewels', info, build: (b) => list.forEach((j) => b.at(j.c[0], j.c[1], 0, (q) => jewel(q, j))) });
+/** Every jewel is a part of its own; `set` is the shared label for the row on the mat. */
+const jewelSet = (id, set, list, info) => list.map(([of, j], i) => ({
+  id: `${id}${i + 1}`, name: `${of} jewel`, set, group: 'Jewels', info, home: [j.c[0], j.c[1]], build: (b) => jewel(b, j),
+}));
 const low = { z0: -0.42, z1: -0.06, cup: 1 };
 const up = { z0: -3.84, z1: -3.48, cup: -1, chaton: 0.11 };
 const auto = (c, z) => ({ c, r: 0.42, hole: 0.1, ...z });
+const names = { center: 'Center wheel', third: 'Third wheel', fourth: 'Fourth wheel', escape: 'Escape wheel' };
+const train = (z) => Object.entries(J).map(([k, j]) => [names[k], { ...j, ...z }]);
 export const jewels = [
-  jewelSet('plateJewels', 'Plate jewels (5)', [...Object.values(J).map((j) => ({ ...j, ...low })), { c: P, r: 0.42, hole: 0.08, ...low }],
-    'Synthetic ruby bearings for the lower pivots of the center, third, fourth and escape wheels and the pallet fork. Ruby is hard and smooth, so the pivots hardly wear.'),
-  jewelSet('trainJewels', 'Train bridge jewels (4)', Object.values(J).map((j) => ({ ...j, ...up })),
-    'Ruby bearings for the upper pivots of the gear train, set in polished gold rings. The small cup holds a drop of oil.'),
-  jewelSet('palletJewel', 'Pallet bridge jewel', [{ c: P, r: 0.42, hole: 0.08, z0: -2.3, z1: -1.98, cup: -1 }], 'Ruby bearing for the upper pivot of the pallet fork.'),
-  jewelSet('barrelBridgeJewel', 'Driving wheel jewel', [{ c: D, r: 0.5, hole: 0.1, z0: -3.84, z1: -3.48, cup: -1, chaton: 0.11 }], 'Ruby bearing in the barrel bridge for the lower pivot of the ratchet driving wheel.'),
-  jewelSet('autoLowerJewels', 'Automatic lower jewels (3)', [RA, RB, L].map((c) => auto(c, { z0: -4.86, z1: -4.6, cup: 1 })), 'Ruby bearings for the lower pivots of the reversing and reduction wheels.'),
-  jewelSet('autoUpperJewels', 'Automatic upper jewels (4)', [RA, RB, L, D].map((c) => auto(c, { z0: -6.36, z1: -6.02, cup: -1 })), 'Ruby bearings for the upper pivots of the self-winding wheels.'),
+  ...jewelSet('plateJewel', 'Plate jewels', [...train(low), ['Pallet fork', { c: P, r: 0.42, hole: 0.08, ...low }]].map(([n, j]) => [`${n} lower`, j]),
+    'Synthetic ruby bearing in the main plate for a lower pivot. Ruby is hard and smooth, so the pivot hardly wears.'),
+  ...jewelSet('trainJewel', 'Train bridge jewels', train(up).map(([n, j]) => [`${n} upper`, j]),
+    'Ruby bearing for an upper pivot of the gear train, set in a polished gold ring. The small cup holds a drop of oil.'),
+  ...jewelSet('palletJewel', 'Pallet bridge jewel', [['Pallet fork upper', { c: P, r: 0.42, hole: 0.08, z0: -2.3, z1: -1.98, cup: -1 }]], 'Ruby bearing for the upper pivot of the pallet fork.'),
+  ...jewelSet('barrelBridgeJewel', 'Driving wheel jewel', [['Driving wheel lower', { c: D, r: 0.5, hole: 0.1, z0: -3.84, z1: -3.48, cup: -1, chaton: 0.11 }]], 'Ruby bearing in the barrel bridge for the lower pivot of the ratchet driving wheel.'),
+  ...jewelSet('autoLowerJewel', 'Automatic lower jewels', [['First reverser lower', RA], ['Second reverser lower', RB], ['Reduction wheel lower', L]].map(([n, c]) => [n, auto(c, { z0: -4.86, z1: -4.6, cup: 1 })]),
+    'Ruby bearing for a lower pivot of the self-winding wheels.'),
+  ...jewelSet('autoUpperJewel', 'Automatic upper jewels', [['First reverser upper', RA], ['Second reverser upper', RB], ['Reduction wheel upper', L], ['Driving wheel upper', D]].map(([n, c]) => [n, auto(c, { z0: -6.36, z1: -6.02, cup: -1 })]),
+    'Ruby bearing for an upper pivot of the self-winding wheels.'),
 ];
