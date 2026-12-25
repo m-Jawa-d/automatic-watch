@@ -43,9 +43,10 @@ export class Hints {
    */
   update(dt, free, ready) {
     if (this.done.size >= HINTS.length && !this.now) return null;
+    const calm = this.last ? CALM : FIRST;
     if (!free) {
       this.now = null;
-      this.wait = CALM;
+      this.wait = calm;
       return null;
     }
     if (this.now) {
@@ -54,7 +55,7 @@ export class Hints {
       return this.now;
     }
     const next = HINTS.find((h) => !this.done.has(h) && ready[h]);
-    if (!next) { this.wait = CALM; return null; }
+    if (!next) { this.wait = calm; return null; }
     if ((this.wait -= dt) > 0) return null;
     this.age = 0;
     return (this.now = this.last = next);

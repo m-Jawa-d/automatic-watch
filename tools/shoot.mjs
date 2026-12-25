@@ -147,6 +147,12 @@ const scenarios = {
     await page.reload();
     await page.waitForFunction(() => window.__app, null, { timeout: 60000 });
     check('it is still running after coming back', await app('return a.m.running && Math.abs(a.m.handError) < 0.01') && Math.abs(await app('return a.m.turns') - turns) < 0.01);
+    // The first visit can be seen again.
+    await page.goto(`${page.url()}?new`);
+    await page.waitForFunction(() => window.__app, null, { timeout: 60000 });
+    await until('the hint of a first visit', '!document.getElementById("tip").hidden && /stopped/.test(document.getElementById("tip").textContent)');
+    await asleep('with ?new in the address');
+    check('and the address is clean again', !page.url().includes('new'), page.url());
   },
   /** The other way to start it: swing it with the mouse. */
   async wake({ page, shot, app, check, until }) {

@@ -7,7 +7,7 @@ import { Quality, paceOf } from './quality.js';
 import { isNarrow, isSmall, watchSize, lift } from './framing.js';
 import { Hand } from './hand.js';
 import { Phone } from './phone.js';
-import { createClock, loadState, saveState } from './clock.js';
+import { createClock, firstVisit, loadState, saveState } from './clock.js';
 import { UI, spanText, clockText } from '../ui/ui.js';
 import { Callouts } from './callouts.js';
 import { Hints } from './hints.js';
@@ -31,6 +31,7 @@ export async function start(sketch) {
   const lite = phone || (navigator.hardwareConcurrency || 4) < 4;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const clock = createClock();
+  firstVisit();
 
   // --- The movement, picked up where it was left ---------------------------------
   const m = new Movement({ now: clock() }), saved = loadState();

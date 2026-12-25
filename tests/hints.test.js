@@ -17,6 +17,15 @@ describe('hints of the first visit', () => {
     }
     expect(run(h, 5)).toBe(null);
   });
+  it('come soon after the opening move, since the watch may be standing still', () => {
+    const h = new Hints(store());
+    expect(run(h, 3, false)).toBe(null);
+    expect(run(h, 0.6)).toBe('wind');
+    h.did('wind');
+    run(h, 2, false);
+    expect(run(h, 0.6)).toBe(null); // the others leave more time
+    expect(run(h, 1)).toBe('turn');
+  });
   it('leave out what the visitor found alone, and stay away for good', () => {
     const s = store(), h = new Hints(s);
     h.did('turn');

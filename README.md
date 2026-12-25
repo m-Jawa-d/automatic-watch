@@ -274,7 +274,7 @@ npm run shots                 # all browser checks, about three minutes
 npm run shots -- crown parts  # only the named ones
 ```
 
-**Unit tests** cover 159 cases. Among other things they check that:
+**Unit tests** cover 160 cases. Among other things they check that:
 
 - gear ratios, directions and speeds are right against the clock
 - meshing teeth never overlap and stay within a hair of touching over a full pitch
@@ -323,7 +323,8 @@ The app stores three small things in the browser's local storage: the state of t
 hands, the picture quality that suited the device, and which hints were seen. It sends nothing
 anywhere. Fonts and code all come from the site itself.
 
-To start fresh, with a stopped watch and the hints, clear the site's data or use a private window.
+To see the first visit again, with a stopped watch and the hints, add `?new` to the address, for
+example `http://localhost:5173/?new`.
 
 ## Known limits
 

@@ -14,6 +14,17 @@ export function createClock() {
 /** Nobody has worn it yet: the spring is empty and the hands stand at 10:09:36. */
 const NEW = { turns: 0, setLag: 0, shows: { train: 36576, hands: 36576 }, away: 0 };
 
+/** With “?new” in the address this is a first visit again, once: a reload finds the watch as it was left. */
+export function firstVisit() {
+  const at = new URL(location.href);
+  if (!at.searchParams.has('new')) return;
+  try {
+    for (const k of [KEY, `${KEY}-hints`]) localStorage.removeItem(k);
+  } catch { /* nothing is remembered anyway */ }
+  at.searchParams.delete('new');
+  history.replaceState(null, '', at);
+}
+
 export function loadState() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY));
